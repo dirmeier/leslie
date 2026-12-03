@@ -16,7 +16,17 @@ if get_option('static')
   add_project_link_arguments('-static', language: 'cpp')
 endif
 
+# Meson has no globs: every new source file is added here by hand.
+leslie_lib = static_library(
+  'leslie_lib',
+  files(
+    'src/fsops.cpp',
+    'src/job.cpp',
+  ),
+)
+
 leslie_dep = declare_dependency(
+  link_with: leslie_lib,
   include_directories: include_directories('src'),
 )
 
