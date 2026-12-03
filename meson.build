@@ -1,0 +1,23 @@
+project(
+  'leslie',
+  'cpp',
+  version: '0.1.0',
+  meson_version: '>=1.3',
+  default_options: ['cpp_std=c++26', 'warning_level=3', 'werror=true'],
+)
+
+# The one place that holds the version: `leslie --version` prints it.
+add_project_arguments(
+  '-DLESLIE_VERSION="@0@"'.format(meson.project_version()),
+  language: 'cpp',
+)
+
+if get_option('static')
+  add_project_link_arguments('-static', language: 'cpp')
+endif
+
+leslie_dep = declare_dependency(
+  include_directories: include_directories('src'),
+)
+
+subdir('tests')

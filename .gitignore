@@ -1,0 +1,4 @@
+build*/
+subprojects/gtest-*/
+subprojects/googletest-*/
+subprojects/packagecache/
