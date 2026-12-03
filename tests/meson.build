@@ -7,6 +7,7 @@ leslie_tests = executable(
     'file_descriptor_test.cpp',
     'fsops_test.cpp',
     'job_test.cpp',
+    'queue_test.cpp',
     'util_test.cpp',
   ),
   dependencies: [leslie_dep, gtest_dep],

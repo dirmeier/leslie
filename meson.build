@@ -22,6 +22,7 @@ leslie_lib = static_library(
   files(
     'src/fsops.cpp',
     'src/job.cpp',
+    'src/queue.cpp',
   ),
 )
 
