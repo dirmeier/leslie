@@ -9,6 +9,7 @@ leslie_tests = executable(
     'hostlock_test.cpp',
     'job_process_test.cpp',
     'job_test.cpp',
+    'launch_test.cpp',
     'node_test.cpp',
     'process_test.cpp',
     'queue_test.cpp',
