@@ -6,7 +6,10 @@ leslie_tests = executable(
   files(
     'file_descriptor_test.cpp',
     'fsops_test.cpp',
+    'hostlock_test.cpp',
+    'job_process_test.cpp',
     'job_test.cpp',
+    'node_test.cpp',
     'process_test.cpp',
     'queue_test.cpp',
     'resources_test.cpp',
