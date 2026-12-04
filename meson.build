@@ -25,6 +25,7 @@ leslie_lib = static_library(
     'src/job.cpp',
     'src/job_process.cpp',
     'src/launch.cpp',
+    'src/lifecycle.cpp',
     'src/node.cpp',
     'src/process.cpp',
     'src/queue.cpp',
