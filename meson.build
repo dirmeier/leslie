@@ -20,12 +20,15 @@ endif
 leslie_lib = static_library(
   'leslie_lib',
   files(
+    'src/cli.cpp',
+    'src/commands.cpp',
     'src/fsops.cpp',
     'src/hostlock.cpp',
     'src/job.cpp',
     'src/job_process.cpp',
     'src/launch.cpp',
     'src/lifecycle.cpp',
+    'src/ls_view.cpp',
     'src/node.cpp',
     'src/process.cpp',
     'src/queue.cpp',
@@ -37,6 +40,12 @@ leslie_lib = static_library(
 leslie_dep = declare_dependency(
   link_with: leslie_lib,
   include_directories: include_directories('src'),
+)
+
+leslie_exe = executable(
+  'leslie',
+  files('src/main.cpp'),
+  dependencies: leslie_dep,
 )
 
 subdir('tests')
