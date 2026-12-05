@@ -30,6 +30,7 @@ leslie_lib = static_library(
     'src/process.cpp',
     'src/queue.cpp',
     'src/resources.cpp',
+    'src/worker.cpp',
   ),
 )
 

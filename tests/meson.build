@@ -17,6 +17,7 @@ leslie_tests = executable(
     'resources_test.cpp',
     'submit_test.cpp',
     'util_test.cpp',
+    'worker_test.cpp',
   ),
   dependencies: [leslie_dep, gtest_dep],
 )
