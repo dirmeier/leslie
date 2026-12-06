@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  # Runs once, so the matrix legs below do not race to create the release.
+  create:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # The binary prints the version of meson.build, so the tag must name it.
+      # This runs before the release exists: a wrong tag makes no release.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: meson.build
+          sparse-checkout-cone-mode: false
+      - name: Check that the tag is the version of meson.build
+        run: |
+          grep -qF "version: '${GITHUB_REF_NAME#v}'," meson.build
+      - run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+
+  build:
+    needs: create
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make docker-static
+      - name: Check that the binary is static and runs
+        run: |
+          # ldd exits non-zero on a static binary: test its text, not its status.
+          out=$(ldd build-static/leslie 2>&1 || true)
+          echo "$out"
+          grep -q 'not a dynamic executable' <<<"$out"
+          build-static/leslie --version
+      - name: Upload the binary to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset="leslie-linux-$(uname -m)"
+          cp build-static/leslie "$asset"
+          gh release upload "$GITHUB_REF_NAME" "$asset" --clobber
