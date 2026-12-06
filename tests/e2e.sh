@@ -161,3 +161,8 @@ for hosts in "" "--hosts n01,n02"; do
   grep -qx 'claim race: PASS' "$dir/fs.out" || fail "no claim PASS: $(cat "$dir/fs.out")"
   grep -qx 'link race: PASS' "$dir/fs.out" || fail "no link PASS: $(cat "$dir/fs.out")"
 done
+
+# The check of a node passes here, on the path without GPUs.
+sh "$(dirname "$0")/../scripts/check-node.sh" "$LESLIE" >"$dir/node.out" ||
+  fail "check-node.sh failed: $(cat "$dir/node.out")"
+grep -qx 'ALL PASS' "$dir/node.out" || fail "check-node.sh: $(cat "$dir/node.out")"

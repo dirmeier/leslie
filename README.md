@@ -209,6 +209,26 @@ workers. It needs nothing installed on the other hosts. A pass on one run is not
 a proof: a race that goes wrong rarely can go right once. A `FAIL` is a reason
 not to use that filesystem.
 
+### Checking a node
+
+```bash
+scripts/check-node.sh [path to leslie]
+```
+
+The script starts its own worker on a private queue, so your queue and jobs
+stay untouched. It fills the node with small jobs that only sleep: one GPU
+each (or none on a node without GPUs), and the cores split evenly. Each job
+prints its `CUDA_VISIBLE_DEVICES` and the cores the kernel lets it use. The
+script prints `PASS` or `FAIL` for each check:
+
+- Each job has exactly the GPUs and cores that it asked for.
+- No GPU and no core is in two jobs.
+- Each GPU is in `nvidia-smi -L`.
+- One more job waits while the node is full, and runs after a cancel.
+
+The test worker runs beside a real worker, if one runs. A test job can then
+get a GPU that a real job uses. The test jobs only sleep, so this does no harm.
+
 ## Limitations
 
 - There is no memory limit. `leslie` splits GPUs and CPU cores only, and it does
