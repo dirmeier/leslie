@@ -23,8 +23,7 @@ make format                         # pre-commit run --all-files
 Run one test (after `make build`; leak detection is off because the tests fork):
 
 ```
-ASAN_OPTIONS=detect_leaks=0 build/tests/leslie_tests --gtest_filter='WorkerFixture.RunsJobAndMovesItToDone'   # suites: Cli, Queue, Lifecycle, LsView, WorkerFixture, ...
-ASAN_OPTIONS=detect_leaks=0 meson test -C build e2e --print-errorlogs
+ASAN_OPTIONS=detect_leaks=0 build/tests/leslie_tests --gtest_filter='WorkerFixture.RunsJobAndMovesItToDone'   # suites: Cli, Queue, Lifecycle, LsView, WorkerFixture, E2e, ...
 ```
 
 `leslie_tests` needs `LESLIE_BIN` (set by `meson test`; set it by hand when you run the binary directly) because some tests start the real binary.
@@ -46,7 +45,7 @@ All code is in `namespace leslie`; `parse_command` (in `cli.cpp`) reads the comm
 - **Job lifecycle and recovery.** `launch.cpp` starts a job: the child blocks on a pipe until the parent has written the job's record (GPU UUIDs, cores, process group ID, leader start time, `boot_id`) into the job file, so a job never runs without a record. After a worker restart, `Worker::recover` uses that record (`group_is_ours`, `job_process.cpp`) to decide whether a running job still belongs to it or is `LOST`. `place` in `resources.cpp` is the pure first-fit choice of GPUs and cores; smaller jobs may run ahead of a larger waiting one.
 - **`ls` output.** `ls_view.hpp` (`render_ls`) builds all the text of `leslie ls`: the table and the lines about lost jobs. `cmd_ls` only prints it.
 - **Job file format** (`job.cpp`) is plain text with no JSON library: one `<key> <value>` line for each field, with `\` and newline escaped. The node file uses the same lines. The writer `put_line` and the table-driven reader `read_fields` are in `util.hpp`, so a new field is one table entry. Arguments and the environment must survive byte for byte, and nothing re-parses them through a shell.
-- **Several nodes** work through `ssh` (`ssh_command`, `is_safe_host_name` in `process.cpp`): `up --hosts` starts remote workers. `scripts/check-shared-fs.sh --hosts` is a shell script, not part of the binary: it races a rename and a link on the shared filesystem. The tests replace `ssh` with fake scripts and pin the exact argv, so changing an ssh command line means updating those tests.
+- **Several nodes** work through `ssh` (`ssh_command`, `is_safe_host_name` in `process.cpp`): `up --hosts` starts remote workers. `scripts/check_shared_fs.py --hosts` is a Python 3.12 script, not part of the binary: it races a rename and a link on the shared filesystem. The tests replace `ssh` with fake scripts and pin the exact argv, so changing an ssh command line means updating those tests.
 - **Never kills, never reruns.** A job ends only through `cancel`, and a vanished job shows as `LOST`. Do not add a limit that nothing enforces (this is why there is no `--mem`).
 
 ## Conventions
@@ -54,7 +53,7 @@ All code is in `namespace leslie`; `parse_command` (in `cli.cpp`) reads the comm
 - Formatting is Google style (`.clang-format`), but names are not. Only types (classes, structs, enums) are `PascalCase` (`Worker`, `Paths`, `Job`), so a type and a variable never clash (`Job job;`). Everything else is `snake_case`: functions and methods (`run_worker`, `Paths::pending()`), variables, constants and enum values (`dead_after_seconds`, `ClaimResult::won`). There is no `k` prefix. Private data members end in `_`. `public:` and `private:` sit flush with `class`. Headers use `#pragma once`. Nothing enforces names; follow the neighbouring code.
 - Do not give a function or a constant the name of a system call or of a `std::filesystem` function (`open`, `close`, `kill`, `exists`). Inside a class, the member hides the global one.
 - Failures that the user can fix return `std::expected<T, std::string>` or `bool`; `std::runtime_error` is for setup errors. `main` prints thrown errors as `leslie: <message>`.
-- Tests: `tests/testing.hpp` has `TempDir` and `ScopedEnv`. `tests/e2e.sh` runs the real binary with one real worker, and it sets `LESLIE_LOCK_SUFFIX` so its worker lock does not clash with a real one on the same machine.
+- Tests: `tests/testing.hpp` has `TempDir` and `ScopedEnv`. `tests/real_binary.hpp` (`RealBinary`) runs the real binary on a private queue, and it sets `LESLIE_LOCK_SUFFIX` so its worker lock does not clash with a real one on the same machine. `tests/e2e_test.cpp` uses it for the end-to-end tests with one real worker.
 
 ## Git
 

@@ -6,6 +6,7 @@ leslie_tests = executable(
   files(
     'cli_test.cpp',
     'commands_test.cpp',
+    'e2e_test.cpp',
     'file_descriptor_test.cpp',
     'fsops_test.cpp',
     'hostlock_test.cpp',
@@ -33,10 +34,4 @@ test(
   timeout: 120,
   env: {'LESLIE_BIN': leslie_exe.full_path()},
   depends: leslie_exe,
-)
-test(
-  'e2e',
-  find_program('sh'),
-  args: [files('e2e.sh'), leslie_exe],
-  timeout: 120,
 )

@@ -25,6 +25,7 @@
 #include "job.hpp"
 #include "node.hpp"
 #include "queue.hpp"
+#include "real_binary.hpp"
 #include "testing.hpp"
 
 namespace leslie {
@@ -203,60 +204,15 @@ TEST_F(Commands, UpReadsTheHostsFileAndStartsOverSsh) {
 // launchers and shells do) hands that to every program it starts, and the
 // kernel then reaps children at once: waitpid fails with ECHILD, pclose fails,
 // and a job's exit status is gone.
-class IgnoredSigchld : public Commands {
-protected:
-  void SetUp() override {
-    if (const char* bin = std::getenv("LESLIE_BIN")) bin_ = bin;
-    if (bin_.empty()) GTEST_SKIP() << "LESLIE_BIN is not set";
-    setenv("LESLIE_HOME", fs::absolute(paths_.home).c_str(), 1);
-    const std::string suffix = "sigchld-" + std::to_string(getpid());
-    setenv("LESLIE_LOCK_SUFFIX", suffix.c_str(), 1);
-  }
-
-  // Drains the worker and, if it does not leave, kills it.
-  void TearDown() override {
-    if (bin_.empty()) return;
-    std::ignore = replace_file(paths_.tmp(), paths_.drain(), "");
-    const auto gone = [&] { return read_nodes(paths_).empty(); };
-    if (wait_until(gone, 15)) return;
-    for (const NodeStatus& node : read_nodes(paths_)) {
-      kill(node.info.pid, SIGKILL);
-    }
-  }
-
-  // `leslie args`, started with SIGCHLD ignored; `out` holds stdout and stderr.
-  Output leslie(const std::vector<std::string>& args) {
-    const fs::path file = dir_.path() / "output";
-    std::vector<std::string> owned = {bin_.string()};
-    owned.insert(owned.end(), args.begin(), args.end());
-    std::vector<char*> argv;
-    for (std::string& arg : owned) argv.push_back(arg.data());
-    argv.push_back(nullptr);
-    const pid_t pid = fork();
-    if (pid == 0) {
-      const int fd = open(file.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
-      if (fd >= 0 && dup2(fd, STDOUT_FILENO) >= 0 &&
-          dup2(fd, STDERR_FILENO) >= 0 && signal(SIGCHLD, SIG_IGN) != SIG_ERR) {
-        execv(argv[0], argv.data());
-      }
-      _exit(127);
-    }
-    int status = 0;
-    EXPECT_EQ(waitpid(pid, &status, 0), pid);
-    return {WIFEXITED(status) ? WEXITSTATUS(status) : -1, read_text(file), ""};
-  }
-
-  fs::path bin_;
-  ScopedEnv lock_env_{"LESLIE_LOCK_SUFFIX"};
-};
+class IgnoredSigchld : public RealBinary {};
 
 TEST_F(IgnoredSigchld, UpAndTheExitCodeOfAJobStillWork) {
-  const Output up = leslie({"up"});
+  const BinaryOutput up = leslie({"up"}, true);
   EXPECT_EQ(up.code, 0) << up.out;
   EXPECT_EQ(up.out, local_host_name() + ": started\n");
   ASSERT_TRUE(wait_until([&] { return !read_nodes(paths_).empty(); }));
 
-  const Output sub = leslie({"submit", "--", "sh", "-c", "exit 7"});
+  const BinaryOutput sub = leslie({"submit", "--", "sh", "-c", "exit 7"}, true);
   EXPECT_EQ(sub.code, 0) << sub.out;
   EXPECT_EQ(sub.out, "1\n");
   ASSERT_TRUE(wait_until([&] { return path_exists(paths_.done_file(1)); }, 20));

@@ -192,7 +192,7 @@ leslie/
 - A claim race test: several processes claim the same job. Exactly one wins.
 - A host lock test: start two workers on one host. Exactly one stays.
 - A crash test: kill the worker after the fork and before the record is written. The job must not run, and its GPUs must stay free.
-- A manual check on each new cluster: the same race from two different nodes. Whether the shared filesystem keeps `rename` and `link` atomic is the central assumption of this design. `scripts/check-shared-fs.sh` does this check, as a shell script outside the binary. It also measures the clock difference between nodes. It does not test that a worker survives logout.
+- A manual check on each new cluster: the same race from two different nodes. Whether the shared filesystem keeps `rename` and `link` atomic is the central assumption of this design. `scripts/check_shared_fs.py` does this check, as a Python script outside the binary. It also measures the clock difference between nodes. It does not test that a worker survives logout.
 
 ## Risks
 

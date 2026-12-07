@@ -198,21 +198,21 @@ atomic.
 ### Checking the filesystem
 
 ```bash
-scripts/check-shared-fs.sh [--hosts a,b]
+scripts/check_shared_fs.py [--hosts HOST1,HOST2,...]   # e.g. --hosts gpu01,gpu02
 ```
 
 The script is in the repository, not in the `leslie` binary. It races several
 processes (and, with `--hosts`, several machines over `ssh`) for the same claim
 and the same link, and prints `PASS` or `FAIL` for each, with the largest clock
 difference it saw. Run it on one node, with `LESLIE_HOME` set as for the
-workers. It needs nothing installed on the other hosts. A pass on one run is not
+workers. The other hosts need only Python 3.12. A pass on one run is not
 a proof: a race that goes wrong rarely can go right once. A `FAIL` is a reason
 not to use that filesystem.
 
 ### Checking a node
 
 ```bash
-scripts/check-node.sh [path to leslie]
+scripts/check_node.py [path to leslie]
 ```
 
 The script starts its own worker on a private queue, so your queue and jobs

@@ -22,7 +22,7 @@ old, `leslie` compares file times as the filesystem reports them.
 - Nothing to install: copy one file and it works. No root, no ports.
 - Jobs start a few seconds late, because each worker polls every 2 seconds.
 - Everything depends on atomic `rename` and `link` on the real filesystem.
-  `scripts/check-shared-fs.sh` tests this on each new cluster. A `FAIL` is a
+  `scripts/check_shared_fs.py` tests this on each new cluster. A `FAIL` is a
   reason not to use that filesystem.
 - A lost network reply can make a call that worked look like it failed. The
   writers of `src/fsops.hpp` (`rename_or_verify`, `create_exclusive`, `claim`)
@@ -33,6 +33,6 @@ old, `leslie` compares file times as the filesystem reports them.
   file lock.
 
 Do not suggest again unless: the shared filesystem of a cluster that the user
-needs fails `scripts/check-shared-fs.sh`, or the user asks for instant job
+needs fails `scripts/check_shared_fs.py`, or the user asks for instant job
 starts and accepts a server and its open ports (approach B in
 `docs/2026-12-03-leslie-job-queue-design.md`).
