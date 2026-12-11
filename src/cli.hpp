@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "lifecycle.hpp"
+#include "ls_view.hpp"
 
 namespace leslie {
 
@@ -49,9 +50,9 @@ struct Submit {
   SubmitRequest request;
 };
 
-// `leslie ls [-a]`.
+// `leslie ls [-a | --active]`.
 struct Ls {
-  bool all = false;
+  LsScope scope = LsScope::recent;
 };
 
 // `leslie logs ID [-f]`.
@@ -86,7 +87,7 @@ inline constexpr std::string_view usage_text =
     "usage: leslie <command> [arguments]\n"
     "  up [--hosts a,b]                     start the workers\n"
     "  submit [--gpus N] [--cpus M] -- CMD  queue a job and print its ID\n"
-    "  ls [-a]                              list the jobs\n"
+    "  ls [-a | --active]                   list the jobs\n"
     "  logs ID [-f]                         print or follow the log of a job\n"
     "  cancel ID                            cancel a job\n"
     "  down                                 stop the workers once idle\n"

@@ -69,6 +69,12 @@ struct JobView {
   std::string host;
 };
 
+// Tells whether a job has not finished: it waits, runs or is lost.
+bool is_active(JobState state) {
+  return state == JobState::pending || state == JobState::running ||
+         state == JobState::lost;
+}
+
 // Gives the state of a job from `done/`. A file with no result counts as
 // cancelled.
 // Returns `lost`, `cancelled`, `done` or `failed`.
@@ -157,14 +163,14 @@ void add_running(const Paths& paths, const std::vector<NodeStatus>& nodes,
   }
 }
 
-// The IDs of the jobs of `done/` to read: all of them with `all`, else the
-// newest `finished_shown`, so a long history is not slow. A file keeps its time
-// of writing when it moves to done/, so "newest" is the job that ended last,
-// not the one with the highest ID: a job that ran for days must show when it
-// ends.
-std::vector<int64_t> done_ids_to_read(const Paths& paths, bool all) {
+// The IDs of the jobs of `done/` to read: all of them unless `scope` is
+// `recent`, else the newest `finished_shown`, so a long history is not slow. A
+// file keeps its time of writing when it moves to done/, so "newest" is the job
+// that ended last, not the one with the highest ID: a job that ran for days
+// must show when it ends.
+std::vector<int64_t> done_ids_to_read(const Paths& paths, LsScope scope) {
   std::vector<int64_t> ids = list_job_ids(paths.done());
-  if (all || ids.size() <= finished_shown) return ids;
+  if (scope != LsScope::recent || ids.size() <= finished_shown) return ids;
   std::vector<std::pair<fs::file_time_type, int64_t>> ended;
   for (const int64_t id : ids) {
     std::error_code ec;  // A file with no time sorts first.
@@ -175,9 +181,9 @@ std::vector<int64_t> done_ids_to_read(const Paths& paths, bool all) {
          std::views::values | std::ranges::to<std::vector>();
 }
 
-// Adds the jobs of `done/` that `ls` shows to `jobs`.
-void add_done(const Paths& paths, bool all, JobViews& jobs) {
-  for (const int64_t id : done_ids_to_read(paths, all)) {
+// Adds the jobs of `done/` that `ls` reads to `jobs`.
+void add_done(const Paths& paths, LsScope scope, JobViews& jobs) {
+  for (const int64_t id : done_ids_to_read(paths, scope)) {
     std::optional<Job> job = read_job(paths.done_file(id));
     if (!job || job->id != id) continue;
     const JobState state = done_state(*job);
@@ -192,24 +198,30 @@ void add_done(const Paths& paths, bool all, JobViews& jobs) {
 // counts once, in the later of the three.
 //
 // `nodes` are the nodes, from read_nodes(). They decide whether a running job
-// is running or lost. If `all` is true, every job of `done/` is kept. Otherwise
-// only the ones that ended last are kept (see done_ids_to_read). The jobs of
-// `pending/` and `running/` are always kept.
+// is running or lost. `scope` decides which jobs of `done/` are read (see
+// done_ids_to_read). The jobs of `pending/` and `running/` are always read.
+// With `LsScope::active`, a job that has finished is dropped, whichever folder
+// it came from, after the folders are merged.
 //
 // Returns the jobs, sorted by ID.
 std::vector<JobView> list_jobs(const Paths& paths,
-                               const std::vector<NodeStatus>& nodes, bool all) {
-  // shortcut: this reads every pending and running file, and `-a` every done
-  // file too. It is slow from about 10,000 jobs on. Then keep an index file.
+                               const std::vector<NodeStatus>& nodes,
+                               LsScope scope) {
+  // shortcut: this reads every pending and running file, and `-a` and
+  // `--active` every done file too. It is slow from about 10,000 jobs on. Then
+  // keep an index file.
   //
   // Scanning the folders in the order a job travels never misses a job that a
   // worker moves meanwhile; one seen twice keeps its later place.
   JobViews jobs;
   add_pending(paths, jobs);
   add_running(paths, nodes, jobs);
-  add_done(paths, all, jobs);
+  add_done(paths, scope, jobs);
   std::vector<JobView> views;
-  for (auto& entry : jobs) views.push_back(std::move(entry.second));
+  for (auto& entry : jobs) {
+    if (scope == LsScope::active && !is_active(entry.second.state)) continue;
+    views.push_back(std::move(entry.second));
+  }
   return views;
 }
 
@@ -304,9 +316,9 @@ std::string format_age(int64_t seconds) {
   return std::format("{}d", seconds / 86400);
 }
 
-std::string render_ls(const Paths& paths, bool all, int64_t now) {
+std::string render_ls(const Paths& paths, LsScope scope, int64_t now) {
   const std::vector<NodeStatus> nodes = read_nodes(paths);
-  const std::vector<JobView> views = list_jobs(paths, nodes, all);
+  const std::vector<JobView> views = list_jobs(paths, nodes, scope);
   std::string text = format_ls(views, now);
   for (const std::string& line : lost_summary(views, nodes)) {
     text += line + '\n';

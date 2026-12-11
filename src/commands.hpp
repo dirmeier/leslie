@@ -6,6 +6,7 @@
 
 #include "fsops.hpp"
 #include "lifecycle.hpp"
+#include "ls_view.hpp"
 #include "queue.hpp"
 
 namespace leslie {
@@ -44,11 +45,11 @@ int cmd_submit(const Paths& paths, const SubmitRequest& request,
                const fs::path& self);
 
 // `leslie ls`: prints what render_ls builds: the table, then one line for each
-// node with lost jobs. If `all` is true, it shows every finished job.
-// Otherwise it shows only the latest ones.
+// node with lost jobs. `scope` says which jobs of `done/` it shows: the latest
+// ones, every one, or only the lost ones (see LsScope).
 //
 // Returns the exit code of the process.
-int cmd_ls(const Paths& paths, bool all);
+int cmd_ls(const Paths& paths, LsScope scope);
 
 // `leslie logs`: prints `logs/<id>.log`.
 //

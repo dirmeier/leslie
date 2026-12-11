@@ -130,7 +130,7 @@ Then the child changes to the working folder, redirects output to `logs/<id>.log
 |---|---|
 | `up [--hosts a,b]` | Remove `DRAIN`. For each host (default: this machine, or the `hosts` file), run over SSH: `LESLIE_HOME=<absolute path> <absolute path of the binary> worker`, with both paths shell-quoted for the remote shell. The worker detaches. `up` reports per host: started, already running, or failed. The answer comes from the SSH call, not from a node file name. |
 | `submit` | See above. Prints the job ID. |
-| `ls [-a]` | Show waiting, running and lost jobs, and recent finished ones (`-a`: all). |
+| `ls [-a \| --active]` | Show waiting, running and lost jobs, and recent finished ones (`-a`: all finished ones; `--active`: no finished ones). |
 | `logs ID [-f]` | Print the log, or follow it. |
 | `cancel ID` | See below. |
 | `down` | Create `DRAIN`. Workers stop claiming. Running jobs finish. Workers exit. Waiting jobs stay in `pending/` for the next `up`. `down` waits and says what it waits for. It does not wait for a node whose file is older than 180 seconds. `DRAIN` stays until `up` removes it. |
