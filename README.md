@@ -82,12 +82,13 @@ known node could ever run, such as 8 GPUs when the largest node has 4, and it
 says what the largest node has. A queue with no node file yet accepts every job.
 
 ```shell
-leslie ls [-a]
+leslie ls [-a | --active]
 ```
 
 `ls` shows the jobs that wait, run or are lost, and the 20 jobs that finished
-last. `-a` shows all of them. The columns are
-`ID STATE GPUS CPUS NODE AGE COMMAND`.
+last. `-a` shows all of them. `--active` shows only the jobs that wait, run or
+are lost, and no job that finished. `-a` and `--active` exclude each other. The
+columns are `ID STATE GPUS CPUS NODE AGE COMMAND`.
 
 | State | Meaning |
 |---|---|

@@ -141,7 +141,12 @@ protected:
   // What `ls` prints for the queue. Job files say 1000, 1500 and 2000, so the
   // default `now` makes the ages 1h, 51m and 43m.
   std::string ls(bool all = false, int64_t now = 4600) {
-    return render_ls(paths_, all, now);
+    return render_ls(paths_, all ? LsScope::all : LsScope::recent, now);
+  }
+
+  // What `ls --active` prints for the queue.
+  std::string ls_active(int64_t now = 4600) {
+    return render_ls(paths_, LsScope::active, now);
   }
 
   TempDir dir_;
@@ -186,6 +191,59 @@ TEST_F(LsView, DerivesStates) {
       "1 job lost: node nowhere has no node file\n"
       "1 job lost: its worker stopped or restarted before the job ended\n";
   EXPECT_EQ(ls(), table + summary);
+}
+
+TEST_F(LsView, ActiveShowsOnlyPendingRunningAndLostJobs) {
+  write_node("up", fresh());
+  write_node("gone", stale());
+  put_pending(make_job(1));
+  put_running(make_job(2, {"python", "two.py"}), "up");
+  put_running(make_job(3), "gone");
+  put_done(make_job(4), exited(0));
+  put_done(make_job(5), exited(3));
+  put_done(make_job(6), ended(Result::Kind::cancelled));
+  put_done(make_job(7), ended(Result::Kind::lost));
+
+  EXPECT_EQ(ls_active(),
+            "ID  STATE    GPUS  CPUS  NODE  AGE   COMMAND\n"
+            "1   pending  1     2     -     1h    python run.py\n"
+            "2   running  1     2     up    51m   python two.py\n"
+            "3   LOST     1     2     gone  51m   python run.py\n"
+            "7   LOST     1     2     -     43m   python run.py\n"
+            "1 job lost: node gone stopped answering at " +
+                clock_text(paths_.node_file("gone")) +
+                "\n"
+                "1 job lost: its worker stopped or restarted before the job "
+                "ended\n");
+}
+
+// A lost job that ended long ago is not among the 20 finished jobs that `ls`
+// reads, but `ls --active` still shows it.
+TEST_F(LsView, ActiveReadsAllOfDoneForLostJobs) {
+  for (int64_t id = 2; id <= 30; ++id) put_done(make_job(id), exited(0));
+  put_done(make_job(1), ended(Result::Kind::lost));
+  fs::last_write_time(paths_.done_file(1),
+                      fs::file_time_type::clock::now() - std::chrono::hours(9));
+
+  EXPECT_FALSE(std::ranges::contains(ids(ls()), 1));
+  EXPECT_EQ(ids(ls_active()), std::vector<int64_t>{1});
+}
+
+// A job that a worker moved to done/ while `ls` scanned has finished, so
+// `--active` drops it. A job seen in running/ and in pending/ stays.
+TEST_F(LsView, ActiveDropsAJobSeenAgainInDone) {
+  write_node("up", fresh());
+  put_pending(make_job(5));
+  put_done(make_job(5), exited(0));
+  put_pending(make_job(7));
+  put_running(make_job(7), "up");
+
+  EXPECT_EQ(ids(ls_active()), std::vector<int64_t>{7});
+}
+
+TEST_F(LsView, ActiveOfAnEmptyQueueIsTheHeader) {
+  put_done(make_job(1), exited(0));
+  EXPECT_EQ(ls_active(), header);
 }
 
 TEST_F(LsView, KeepsTheLaterFolderForOneId) {
@@ -255,7 +313,7 @@ TEST_F(LsView, OfAnEmptyQueueIsTheHeader) {
   EXPECT_EQ(ls(), header);
   Paths missing;
   missing.home = dir_.path() / "nowhere";
-  EXPECT_EQ(render_ls(missing, true, 4600), header);
+  EXPECT_EQ(render_ls(missing, LsScope::all, 4600), header);
   EXPECT_FALSE(path_exists(missing.home));
 }
 

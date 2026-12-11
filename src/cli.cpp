@@ -115,9 +115,16 @@ Parsed parse_submit_command(Rest rest) {
       });
 }
 
+// Reads the arguments of `ls`: `[-a | --active]`. The two flags exclude each
+// other.
 Parsed parse_ls(Rest rest) {
-  if (rest.empty()) return command::Ls{.all = false};
-  if (rest.size() == 1 && rest[0] == "-a") return command::Ls{.all = true};
+  if (rest.empty()) return command::Ls{.scope = LsScope::recent};
+  if (rest.size() == 1 && rest[0] == "-a") {
+    return command::Ls{.scope = LsScope::all};
+  }
+  if (rest.size() == 1 && rest[0] == "--active") {
+    return command::Ls{.scope = LsScope::active};
+  }
   return usage_error();
 }
 

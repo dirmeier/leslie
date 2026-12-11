@@ -7,6 +7,14 @@
 
 namespace leslie {
 
+// Which jobs `leslie ls` shows. The jobs of `pending/` and `running/` are in
+// every scope.
+enum class LsScope {
+  recent,  // Also the jobs of `done/` that ended last.
+  all,     // Also every job of `done/`.
+  active   // Only the jobs that wait, run or are lost, in `done/` too.
+};
+
 // Builds everything that `leslie ls` prints.
 //
 // It reads the nodes once, lists the jobs of `pending/`, `running/` and
@@ -17,13 +25,13 @@ namespace leslie {
 // so a job always takes one line.
 //
 // `paths` is the queue.
-// `all` keeps every job of `done/`. Otherwise only the last jobs that ended
-// are kept (see `finished_shown` in `ls_view.cpp`). The jobs of `pending/` and
-// `running/` are always kept. `now` is the time of this host in seconds, for
-// the ages.
+// `scope` says which jobs of `done/` are kept. With `recent`, only the last
+// jobs that ended (see `finished_shown` in `ls_view.cpp`). With `all`, every
+// one. With `active`, only the lost ones, found among all of them. `now` is the
+// time of this host in seconds, for the ages.
 //
 // Returns the text, with every line ending in `\n`.
-std::string render_ls(const Paths& paths, bool all, int64_t now);
+std::string render_ls(const Paths& paths, LsScope scope, int64_t now);
 
 // Writes an age in the largest unit that fits, rounded down: `45s`, `12m`, `2h`
 // or `3d`.

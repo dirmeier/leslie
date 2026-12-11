@@ -329,7 +329,7 @@ TEST_F(Commands, SubmitStartsNoWorkerWhenAnotherNodeIsAliveBesideAGoneOne) {
 TEST_F(Commands, LsOnMissingHomePrintsHeaderOnly) {
   Paths missing;
   missing.home = dir_.path() / "nowhere";
-  const Output ls = capture([&] { return cmd_ls(missing, false); });
+  const Output ls = capture([&] { return cmd_ls(missing, LsScope::recent); });
   EXPECT_EQ(ls.code, 0);
   EXPECT_EQ(ls.out, "ID  STATE    GPUS  CPUS  NODE  AGE   COMMAND\n");
   EXPECT_EQ(ls.out.find('\n'), ls.out.size() - 1);  // One line.
@@ -340,7 +340,7 @@ TEST_F(Commands, LsOnMissingHomePrintsHeaderOnly) {
 TEST_F(Commands, LsShowsALostJobAndTheSummary) {
   write_dead_node("n01");
   write_job_file(paths_.running_file(3, "n01"), started_job(3, 4242));
-  const Output ls = capture([&] { return cmd_ls(paths_, false); });
+  const Output ls = capture([&] { return cmd_ls(paths_, LsScope::recent); });
   EXPECT_EQ(ls.code, 0);
   EXPECT_NE(ls.out.find("LOST"), std::string::npos) << ls.out;
   EXPECT_NE(ls.out.find("1 job lost: node n01 stopped answering at "),

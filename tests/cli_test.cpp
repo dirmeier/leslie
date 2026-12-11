@@ -202,8 +202,9 @@ TEST(ParseCommand, NamesABadSubmit) {
 }
 
 TEST(ParseCommand, ReadsLs) {
-  EXPECT_FALSE(parse_as<command::Ls>({"ls"}).all);
-  EXPECT_TRUE(parse_as<command::Ls>({"ls", "-a"}).all);
+  EXPECT_EQ(parse_as<command::Ls>({"ls"}).scope, LsScope::recent);
+  EXPECT_EQ(parse_as<command::Ls>({"ls", "-a"}).scope, LsScope::all);
+  EXPECT_EQ(parse_as<command::Ls>({"ls", "--active"}).scope, LsScope::active);
 }
 
 TEST(ParseCommand, ReadsTheIdAndTheFollowFlagOfLogsInAnyOrder) {
@@ -233,6 +234,9 @@ TEST(ParseCommand, AsksForTheUsageTextOnAWrongCommandLine) {
            Args{"worker", "now"},
            Args{"ls", "-x"},
            Args{"ls", "-a", "-a"},
+           Args{"ls", "-a", "--active"},
+           Args{"ls", "--active", "-a"},
+           Args{"ls", "--active", "--active"},
            Args{"up", "now"},
            Args{"up", "--hosts"},
            Args{"up", "--hosts", "a", "b"},

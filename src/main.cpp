@@ -44,7 +44,7 @@ struct Execute {
     return cmd_submit(paths_from_env(), submit.request, self());
   }
   int operator()(const command::Ls& ls) const {
-    return cmd_ls(paths_from_env(), ls.all);
+    return cmd_ls(paths_from_env(), ls.scope);
   }
   int operator()(const command::Logs& logs) const {
     return cmd_logs(paths_from_env(), logs.id, logs.follow);

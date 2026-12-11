@@ -226,8 +226,8 @@ int cmd_submit(const Paths& paths, const SubmitRequest& request,
   return 0;
 }
 
-int cmd_ls(const Paths& paths, bool all) {
-  std::print("{}", render_ls(paths, all, std::time(nullptr)));
+int cmd_ls(const Paths& paths, LsScope scope) {
+  std::print("{}", render_ls(paths, scope, std::time(nullptr)));
   return 0;
 }
 
