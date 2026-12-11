@@ -221,8 +221,19 @@ TEST(ParseCommand, ReadsTheIdAndTheFollowFlagOfLogsInAnyOrder) {
   }
 }
 
-TEST(ParseCommand, ReadsTheIdOfCancel) {
-  EXPECT_EQ(parse_as<command::Cancel>({"cancel", "12"}).id, 12);
+TEST(ParseCommand, ReadsTheIdsOfCancel) {
+  const auto one = parse_as<command::Cancel>({"cancel", "12"});
+  EXPECT_EQ(one.ids, (std::vector<int64_t>{12}));
+  EXPECT_FALSE(one.all);
+  const auto several = parse_as<command::Cancel>({"cancel", "3", "1", "3"});
+  EXPECT_EQ(several.ids, (std::vector<int64_t>{3, 1, 3}));
+  EXPECT_FALSE(several.all);
+}
+
+TEST(ParseCommand, ReadsCancelAll) {
+  const auto all = parse_as<command::Cancel>({"cancel", "--all"});
+  EXPECT_TRUE(all.all);
+  EXPECT_TRUE(all.ids.empty());
 }
 
 TEST(ParseCommand, AsksForTheUsageTextOnAWrongCommandLine) {
@@ -244,8 +255,9 @@ TEST(ParseCommand, AsksForTheUsageTextOnAWrongCommandLine) {
            Args{"logs", "1", "2"},
            Args{"logs", "-f"},
            Args{"cancel"},
-           Args{"cancel", "1", "2"},
-           Args{"cancel", "1", "-f"},
+           Args{"cancel", "--all", "1"},
+           Args{"cancel", "1", "--all"},
+           Args{"cancel", "--all", "--all"},
        }) {
     EXPECT_EQ(command_error(line), "") << "for '" << words(line) << "'";
   }
@@ -255,6 +267,8 @@ TEST(ParseCommand, NamesABadJobId) {
   EXPECT_EQ(command_error({"logs", "abc"}), "not a job id: 'abc'");
   EXPECT_EQ(command_error({"logs", "0", "-f"}), "not a job id: '0'");
   EXPECT_EQ(command_error({"cancel", "-f"}), "not a job id: '-f'");
+  EXPECT_EQ(command_error({"cancel", "1", "x", "2"}), "not a job id: 'x'");
+  EXPECT_EQ(command_error({"cancel", "1", "-f"}), "not a job id: '-f'");
 }
 
 }  // namespace

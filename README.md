@@ -112,13 +112,22 @@ leslie logs ID [-f]
 `logs` prints the output and the error messages of the job. `-f` follows them.
 
 ```shell
-leslie cancel ID
+leslie cancel ID [ID...]
+leslie cancel --all
 ```
 
 `cancel` stops a waiting job at once. For a running job it sends SIGTERM to the
 process group, and SIGKILL after 10 seconds if the job is still there. If the
 node does not answer, `cancel` only leaves a marker and prints the node and the
 process group ID, so you can kill the job by hand.
+
+With several IDs, `cancel` prints one line for each and goes on after an ID that
+fails. The exit status is 1 if any ID failed. `--all` cancels every waiting job
+first, then every running job on a node that answers, and finishes with a count:
+`jobs cancelled: 2, cancel requested: 3, node unreachable: 0`. A running job
+only has its cancel requested, and the worker stops it. Finished, failed and
+`LOST` jobs stay as they are, and a job that ends during the call is skipped.
+`--all` does not ask for confirmation, and it takes no IDs.
 
 ```shell
 leslie down

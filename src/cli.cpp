@@ -148,9 +148,22 @@ Parsed parse_logs(Rest rest) {
   });
 }
 
+// `--all` stands alone. Otherwise every argument is an ID, and there is one at
+// least.
 Parsed parse_cancel(Rest rest) {
-  return parse_one_id(rest).transform(
-      [](int64_t id) -> Command { return command::Cancel{.id = id}; });
+  constexpr std::string_view all_flag = "--all";
+  if (rest.empty()) return usage_error();
+  if (std::ranges::contains(rest, all_flag)) {
+    if (rest.size() > 1) return usage_error();
+    return command::Cancel{.ids = {}, .all = true};
+  }
+  command::Cancel cancel;
+  for (const std::string& text : rest) {
+    const auto id = parse_id(text);
+    if (!id) return std::unexpected(id.error());
+    cancel.ids.push_back(*id);
+  }
+  return cancel;
 }
 
 // A name and the function that reads the arguments after it.

@@ -73,6 +73,24 @@ TEST_F(E2e, CancelStopsARunningJob) {
   EXPECT_EQ(job->result->kind, Result::Kind::cancelled);
 }
 
+TEST_F(E2e, CancelTakesSeveralIdsAndAll) {
+  ASSERT_NO_FATAL_FAILURE(up());
+  for (int i = 0; i < 3; ++i) {
+    ASSERT_EQ(leslie({"submit", "--", "sleep", "300"}).code, 0);
+  }
+  const auto running = [&] {
+    return path_exists(paths_.running_file(1, local_host_name()));
+  };
+  ASSERT_TRUE(wait_until(running, 20));
+  EXPECT_EQ(leslie({"cancel", "1", "2"}).code, 0);
+  EXPECT_EQ(leslie({"cancel", "--all"}).code, 0);
+  for (const int64_t id : {1, 2, 3}) {
+    const auto job = done_job(id);
+    ASSERT_TRUE(job && job->result) << "job " << id;
+    EXPECT_EQ(job->result->kind, Result::Kind::cancelled) << "job " << id;
+  }
+}
+
 TEST_F(E2e, SubmitAfterDownNamesUp) {
   ASSERT_NO_FATAL_FAILURE(up());
   EXPECT_EQ(leslie({"down"}).code, 0);
