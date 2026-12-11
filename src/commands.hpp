@@ -59,15 +59,42 @@ int cmd_ls(const Paths& paths, LsScope scope);
 // Returns the exit code of the process.
 int cmd_logs(const Paths& paths, int64_t id, bool follow);
 
-// `leslie cancel`: cancels a job.
+// `leslie cancel ID`: cancels a job.
 //
 // A waiting job moves to done/ as cancelled. For a running job the marker
 // `running/<id>.cancel` is written and the job file does not move. A job on a
 // dead node gets the marker only, and the command says where the process group
-// is.
+// is. It prints one line: `cancelled job <id>`, `cancel requested for job <id>`
+// or `cancel pending, node unreachable: <node and process group>`. A job that
+// has finished or does not exist is an error on stderr.
 //
-// Returns the exit code of the process.
+// Returns 0, or 1 if the job could not be cancelled.
 int cmd_cancel(const Paths& paths, int64_t id);
+
+// `leslie cancel ID ID...`: cancels each job with cmd_cancel, in the order
+// given, and prints the same line for each. A failure does not stop the next
+// ID.
+//
+// `ids` are the job IDs. They may repeat.
+//
+// Returns 0, or 1 if any ID failed the way cmd_cancel fails.
+int cmd_cancel_ids(const Paths& paths, const std::vector<int64_t>& ids);
+
+// `leslie cancel --all`: cancels every waiting job, then every running job on a
+// node that answers, so no worker starts a new job while running ones stop.
+//
+// A finished or failed job stays as it is, and so does a LOST one (a job in
+// `running/` on a node that does not answer). Each job gets the line of
+// cmd_cancel. A job that ended after the listing prints nothing and is not
+// counted. The last line gives the counts:
+// `jobs cancelled: <n>, cancel requested: <n>, node unreachable: <n>`. They are
+// the waiting jobs that moved to done/, the running jobs whose worker was asked
+// (not yet stopped), and the running jobs whose node stopped answering since
+// the listing (only the marker is written).
+//
+// Returns 0, or 1 if a read or a write failed for a job. The others are still
+// cancelled.
+int cmd_cancel_all(const Paths& paths);
 
 // `leslie down`: stops the workers after their jobs end.
 //

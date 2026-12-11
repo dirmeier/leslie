@@ -50,7 +50,8 @@ struct Execute {
     return cmd_logs(paths_from_env(), logs.id, logs.follow);
   }
   int operator()(const command::Cancel& cancel) const {
-    return cmd_cancel(paths_from_env(), cancel.id);
+    return cancel.all ? cmd_cancel_all(paths_from_env())
+                      : cmd_cancel_ids(paths_from_env(), cancel.ids);
   }
   int operator()(const command::Down&) const {
     return cmd_down(paths_from_env());

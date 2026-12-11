@@ -154,6 +154,49 @@ bool copy_to_stdout(const FileDescriptor& file, const fs::path& log) {
   }
 }
 
+using Kind = CancelOutcome::Kind;
+
+// Prints what cancel_job did to job `id`: a line on stdout, or the error on
+// stderr.
+// Returns 0, or 1 if the job could not be cancelled.
+int report_cancel(int64_t id, const CancelOutcome& outcome) {
+  switch (outcome.kind) {
+    case Kind::cancelled:
+      say("cancelled job {}", id);
+      return 0;
+    case Kind::requested:
+      say("cancel requested for job {}", id);
+      return 0;
+    case Kind::unreachable:
+      say("cancel pending, node unreachable: {}", outcome.detail);
+      return 0;
+    case Kind::already_finished:
+      print_error("job {} already finished", id);
+      return 1;
+    case Kind::no_such_job:
+      print_error("no such job: {}", id);
+      return 1;
+    case Kind::failed:
+      print_error("{}", outcome.detail);
+      return 1;
+  }
+  return 1;
+}
+
+// Lists the jobs of `running/` whose node answers. A job on a node that does
+// not answer is LOST in `ls`, and `cancel --all` leaves it alone.
+// Returns the job IDs, in ascending order.
+std::vector<int64_t> running_ids_on_live_nodes(const Paths& paths) {
+  const std::vector<NodeStatus> nodes = read_nodes(paths);
+  std::vector<int64_t> ids;
+  for (const std::string& name : list_names(paths.running())) {
+    const auto parsed = parse_running_name(name);
+    if (parsed && is_alive(nodes, parsed->host)) ids.push_back(parsed->id);
+  }
+  std::ranges::sort(ids);
+  return ids;
+}
+
 }  // namespace
 
 int cmd_up(const Paths& paths, const std::vector<std::string>& hosts,
@@ -250,28 +293,45 @@ int cmd_logs(const Paths& paths, int64_t id, bool follow) {
 }
 
 int cmd_cancel(const Paths& paths, int64_t id) {
-  const CancelOutcome outcome = cancel_job(paths, id);
-  switch (outcome.kind) {
-    case CancelOutcome::Kind::cancelled:
-      say("cancelled job {}", id);
-      return 0;
-    case CancelOutcome::Kind::requested:
-      say("cancel requested for job {}", id);
-      return 0;
-    case CancelOutcome::Kind::unreachable:
-      say("cancel pending, node unreachable: {}", outcome.detail);
-      return 0;
-    case CancelOutcome::Kind::already_finished:
-      print_error("job {} already finished", id);
-      return 1;
-    case CancelOutcome::Kind::no_such_job:
-      print_error("no such job: {}", id);
-      return 1;
-    case CancelOutcome::Kind::failed:
-      print_error("{}", outcome.detail);
-      return 1;
-  }
-  return 1;
+  return report_cancel(id, cancel_job(paths, id));
+}
+
+int cmd_cancel_ids(const Paths& paths, const std::vector<int64_t>& ids) {
+  int code = 0;
+  for (const int64_t id : ids) code = std::max(code, cmd_cancel(paths, id));
+  return code;
+}
+
+int cmd_cancel_all(const Paths& paths) {
+  int code = 0;
+  size_t cancelled = 0, requested = 0, unreachable = 0;
+  const auto cancel_each = [&](const std::vector<int64_t>& ids) {
+    for (const int64_t id : ids) {
+      const CancelOutcome outcome = cancel_job(paths, id);
+      // The job ended after the listing: there is nothing to cancel.
+      if (outcome.kind == Kind::already_finished ||
+          outcome.kind == Kind::no_such_job) {
+        continue;
+      }
+      code = std::max(code, report_cancel(id, outcome));
+      cancelled += outcome.kind == Kind::cancelled;
+      requested += outcome.kind == Kind::requested;
+      unreachable += outcome.kind == Kind::unreachable;
+    }
+  };
+  // The waiting jobs go first, so no worker starts one while the running jobs
+  // stop. A worker may claim a waiting job during the run: cancel_job then
+  // finds it in running/, so the later listing of running/ skips the IDs of the
+  // first.
+  const std::vector<int64_t> pending = list_pending_ids(paths);
+  cancel_each(pending);
+  std::vector<int64_t> running = running_ids_on_live_nodes(paths);
+  std::erase_if(running,
+                [&](int64_t id) { return std::ranges::contains(pending, id); });
+  cancel_each(running);
+  say("jobs cancelled: {}, cancel requested: {}, node unreachable: {}",
+      cancelled, requested, unreachable);
+  return code;
 }
 
 int cmd_down(const Paths& paths) {

@@ -61,9 +61,11 @@ struct Logs {
   bool follow = false;
 };
 
-// `leslie cancel ID`.
+// `leslie cancel ID [ID...]` or `leslie cancel --all`. With `all`, `ids` is
+// empty: `--all` never comes with IDs.
 struct Cancel {
-  int64_t id = 0;
+  std::vector<int64_t> ids;
+  bool all = false;
 };
 
 // `leslie down`.
@@ -89,7 +91,9 @@ inline constexpr std::string_view usage_text =
     "  submit [--gpus N] [--cpus M] -- CMD  queue a job and print its ID\n"
     "  ls [-a | --active]                   list the jobs\n"
     "  logs ID [-f]                         print or follow the log of a job\n"
-    "  cancel ID                            cancel a job\n"
+    "  cancel ID [ID...]                    cancel jobs\n"
+    "  cancel --all                         cancel every pending and running "
+    "job\n"
     "  down                                 stop the workers once idle\n"
     "  --version\n";
 

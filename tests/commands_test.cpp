@@ -484,6 +484,137 @@ TEST_F(Commands, CancelCreatesNoFolders) {
   EXPECT_FALSE(path_exists(missing.home));
 }
 
+TEST_F(Commands, CancelSeveralIdsPrintsOneLineForEach) {
+  write_node("n01");
+  write_job_file(paths_.pending_file(3), make_job(3));
+  write_job_file(paths_.running_file(4, "n01"), started_job(4, 4242));
+  const Output cancel = capture([&] { return cmd_cancel_ids(paths_, {4, 3}); });
+  EXPECT_EQ(cancel.code, 0);
+  EXPECT_EQ(cancel.out, "cancel requested for job 4\ncancelled job 3\n");
+  EXPECT_EQ(cancel.err, "");
+}
+
+TEST_F(Commands, CancelSeveralIdsGoesOnAfterAFailureAndExitsWithOne) {
+  write_job_file(paths_.pending_file(3), make_job(3));
+  const Output cancel =
+      capture([&] { return cmd_cancel_ids(paths_, {99, 3}); });
+  EXPECT_EQ(cancel.code, 1);
+  EXPECT_EQ(cancel.out, "cancelled job 3\n");
+  EXPECT_EQ(cancel.err, "leslie: no such job: 99\n");
+}
+
+TEST_F(Commands, CancelOneIdWithTheListPrintsAsCancelDoes) {
+  write_job_file(paths_.pending_file(5), make_job(5));
+  const Output cancel = capture([&] { return cmd_cancel_ids(paths_, {5}); });
+  EXPECT_EQ(cancel.code, 0);
+  EXPECT_EQ(cancel.out, "cancelled job 5\n");
+}
+
+TEST_F(Commands, CancelAllCancelsPendingJobsBeforeRunningOnes) {
+  write_node("n01");
+  // The running job has the lowest ID, so only the order of the phases puts it
+  // last.
+  write_job_file(paths_.running_file(1, "n01"), started_job(1, 4242));
+  write_job_file(paths_.pending_file(7), make_job(7));
+  write_job_file(paths_.pending_file(2), make_job(2));
+  const Output cancel = capture([&] { return cmd_cancel_all(paths_); });
+  EXPECT_EQ(cancel.code, 0);
+  EXPECT_EQ(cancel.out,
+            "cancelled job 2\ncancelled job 7\ncancel requested for job 1\n"
+            "jobs cancelled: 2, cancel requested: 1, node unreachable: 0\n");
+  EXPECT_EQ(cancel.err, "");
+  EXPECT_TRUE(path_exists(paths_.done_file(2)));
+  EXPECT_TRUE(path_exists(paths_.done_file(7)));
+  EXPECT_TRUE(path_exists(paths_.cancel_marker(1)));
+}
+
+TEST_F(Commands, CancelAllLeavesFinishedFailedAndLostJobsAlone) {
+  write_node("n01");
+  write_dead_node("n02");
+  Job exited = make_job(1);
+  exited.result = Result{Result::Kind::exited, 0, 2000};
+  write_job_file(paths_.done_file(1), exited);
+  Job failed = make_job(2);
+  failed.result = Result{Result::Kind::exited, 3, 2000};
+  write_job_file(paths_.done_file(2), failed);
+  Job lost = make_job(3);
+  lost.result = Result{Result::Kind::lost, 0, 2000};
+  write_job_file(paths_.done_file(3), lost);
+  // LOST in `ls`: a running file on a dead node, and on a node without a file.
+  write_job_file(paths_.running_file(4, "n02"), started_job(4, 4242));
+  write_job_file(paths_.running_file(5, "n09"), make_job(5));
+  const Output cancel = capture([&] { return cmd_cancel_all(paths_); });
+  EXPECT_EQ(cancel.code, 0);
+  EXPECT_EQ(cancel.out,
+            "jobs cancelled: 0, cancel requested: 0, node unreachable: 0\n");
+  EXPECT_EQ(cancel.err, "");
+  for (const int64_t id : {4, 5}) {
+    EXPECT_FALSE(path_exists(paths_.cancel_marker(id)));
+  }
+  EXPECT_TRUE(path_exists(paths_.running_file(4, "n02")));
+  EXPECT_TRUE(path_exists(paths_.running_file(5, "n09")));
+  EXPECT_EQ(list_job_ids(paths_.done()), (std::vector<int64_t>{1, 2, 3}));
+}
+
+TEST_F(Commands, CancelAllSkipsAJobThatEndedAfterTheListing) {
+  write_node("n01");
+  // Listed in `pending/` and `running/`, but already in `done/`: the state that
+  // a job that ends between the listing and the cancel leaves.
+  Job ended = make_job(5);
+  ended.result = Result{Result::Kind::exited, 0, 2000};
+  write_job_file(paths_.pending_file(5), make_job(5));
+  write_job_file(paths_.done_file(5), ended);
+  write_job_file(paths_.running_file(6, "n01"), started_job(6, 4242));
+  write_job_file(paths_.done_file(6), ended);
+  const Output cancel = capture([&] { return cmd_cancel_all(paths_); });
+  EXPECT_EQ(cancel.code, 0);
+  EXPECT_EQ(cancel.out,
+            "jobs cancelled: 0, cancel requested: 0, node unreachable: 0\n");
+  EXPECT_EQ(cancel.err, "");
+  EXPECT_FALSE(path_exists(paths_.cancel_marker(6)));
+}
+
+// A worker claimed job 5 after `pending/` was listed. The dangling link keeps
+// the name in the listing while the file is gone, and the job is in `running/`.
+// `cancel_job` finds it there, so the later listing of `running/` must skip it.
+TEST_F(Commands, CancelAllCountsAJobClaimedAfterTheListingOnce) {
+  write_node("n01");
+  fs::create_symlink("no-such-file", paths_.pending_file(5));
+  write_job_file(paths_.running_file(5, "n01"), started_job(5, 4242));
+  const Output cancel = capture([&] { return cmd_cancel_all(paths_); });
+  EXPECT_EQ(cancel.code, 0);
+  EXPECT_EQ(cancel.out,
+            "cancel requested for job 5\n"
+            "jobs cancelled: 0, cancel requested: 1, node unreachable: 0\n");
+}
+
+TEST_F(Commands, CancelAllOfAnEmptyQueueSucceeds) {
+  const Output cancel = capture([&] { return cmd_cancel_all(paths_); });
+  EXPECT_EQ(cancel.code, 0);
+  EXPECT_EQ(cancel.out,
+            "jobs cancelled: 0, cancel requested: 0, node unreachable: 0\n");
+}
+
+TEST_F(Commands, CancelAllReportsAFailureAndGoesOn) {
+  write_job_file(paths_.pending_file(1), make_job(1));
+  std::ofstream(paths_.pending_file(2)) << "not a job\n";
+  write_job_file(paths_.pending_file(3), make_job(3));
+  const Output cancel = capture([&] { return cmd_cancel_all(paths_); });
+  EXPECT_EQ(cancel.code, 1);
+  EXPECT_EQ(cancel.out,
+            "cancelled job 1\ncancelled job 3\n"
+            "jobs cancelled: 2, cancel requested: 0, node unreachable: 0\n");
+  EXPECT_EQ(cancel.err,
+            "leslie: cannot read " + paths_.done_file(2).string() + "\n");
+}
+
+TEST_F(Commands, CancelAllCreatesNoFolders) {
+  Paths missing;
+  missing.home = dir_.path() / "nowhere";
+  EXPECT_EQ(capture([&] { return cmd_cancel_all(missing); }).code, 0);
+  EXPECT_FALSE(path_exists(missing.home));
+}
+
 // down.
 
 TEST_F(Commands, DownCreatesDrainAndSkipsDeadNodes) {

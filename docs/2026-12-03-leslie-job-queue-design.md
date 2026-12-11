@@ -132,7 +132,7 @@ Then the child changes to the working folder, redirects output to `logs/<id>.log
 | `submit` | See above. Prints the job ID. |
 | `ls [-a \| --active]` | Show waiting, running and lost jobs, and recent finished ones (`-a`: all finished ones; `--active`: no finished ones). |
 | `logs ID [-f]` | Print the log, or follow it. |
-| `cancel ID` | See below. |
+| `cancel ID [ID...]`, `cancel --all` | See below. |
 | `down` | Create `DRAIN`. Workers stop claiming. Running jobs finish. Workers exit. Waiting jobs stay in `pending/` for the next `up`. `down` waits and says what it waits for. It does not wait for a node whose file is older than 180 seconds. `DRAIN` stays until `up` removes it. |
 | `worker` | Internal. Takes the host lock, detaches, runs the loop. |
 
@@ -151,6 +151,8 @@ ID  STATE    GPUS  CPUS  NODE  AGE   COMMAND
 - Waiting job: move its file to `done/` as `cancelled`. If a worker claimed it first (the move says "not found"), treat it as a running job.
 - Running job: write `running/<id>.cancel`. The worker sees it at the next poll. For a job that this worker started, it signals the group directly: Linux does not reuse a process ID while a process group with that ID exists, and the worker checks the group is alive in every poll, so the group ID cannot belong to anyone else. For a job that an earlier worker started, it first applies the test from "Worker loop" (leader start time or tag). If the test fails, nothing is signalled and the job counts as gone. It ends as `cancelled`, and its resources become free. Process group IDs can be reused, so this test protects unrelated processes. It sends `SIGTERM` to the whole process group, waits 10 seconds (my call), then sends `SIGKILL`. The state becomes `cancelled`. Its GPUs and cores become free.
 - Dead node: write the marker only. Print "cancel pending, node unreachable", the node, and the process group ID, so the user can kill it by hand with `ssh`. Never move the job file. If the worker comes back, it carries out the cancel.
+- Several IDs: cancel each in the order given and go on after a failure. The exit status is 1 if any ID failed.
+- `--all`: cancel the waiting jobs first, so no worker starts one while the running jobs stop. Then cancel the running jobs on nodes that answer. Leave `LOST`, finished and failed jobs alone, and skip a job that ends meanwhile. It asks for no confirmation. The last line counts the jobs cancelled, the cancels requested, and the running jobs whose node stopped answering.
 
 ### Lost jobs
 
