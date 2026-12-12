@@ -4,7 +4,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 ## What this is
 
-`leslie`: a serverless job queue for one user that splits GPUs and CPU cores between jobs, on one node or several. The queue is a folder of files on a shared filesystem (`$LESLIE_HOME`, default `~/.leslie`), and one worker per node polls it. C++26, Linux only, built with Meson, tested with GoogleTest. `README.md` has the user-facing behavior; `docs/2026-12-03-leslie-job-queue-design.md` is the design and the reasons for it; the open GitHub issues list what v0.1.0 leaves out on purpose.
+`leslie`: a serverless job queue for one user that splits GPUs and CPU cores between jobs, on one node or several. The queue is a folder of files on a shared filesystem (`$LESLIE_HOME`, default `~/.leslie`), and one worker per node polls it. C++26, Linux only, built with Meson, tested with GoogleTest. `README.md` has the user-facing behavior; `docs/2026-12-03-leslie-job-queue-design.md` is the design and the reasons for it; the open GitHub issues list what v0.2.0 leaves out on purpose.
 
 `docs/adr/` records the decisions that reviews must not reopen.
 
