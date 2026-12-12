@@ -49,9 +49,11 @@ To build from source:
 ```bash
 leslie up                                  # start the worker of this machine
 leslie submit --gpus 1 --cpus 8 -- python train.py --lr 0.1
-leslie ls                                  # waiting, running and lost jobs
+leslie ls                                  # active jobs and the 20 last finished
+leslie ls --active                         # only waiting, running and lost jobs
 leslie logs 1 -f                           # follow the log of job 1
-leslie cancel 1
+leslie cancel 1 2                          # cancel jobs 1 and 2
+leslie cancel --all                        # cancel every waiting and running job
 leslie down                                # stop the workers once idle
 ```
 
