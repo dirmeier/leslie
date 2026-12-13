@@ -114,6 +114,30 @@ TEST(Cli, ParseSubmitOptionTwice) {
             "--cpus given twice");
 }
 
+TEST(Cli, ParseSubmitAfter) {
+  const auto none = parse_submit({"--", "x"});
+  ASSERT_TRUE(none) << none.error();
+  EXPECT_TRUE(none->after.empty());
+  const auto one = parse_submit({"--after", "4", "--", "x"});
+  ASSERT_TRUE(one) << one.error();
+  EXPECT_EQ(one->after, (std::vector<int64_t>{4}));
+  const auto two = parse_submit({"--gpus", "1", "--after", "4,5", "--", "x"});
+  ASSERT_TRUE(two) << two.error();
+  EXPECT_EQ(two->after, (std::vector<int64_t>{4, 5}));
+  EXPECT_EQ(two->gpus, 1);
+}
+
+TEST(Cli, ParseSubmitAfterErrors) {
+  EXPECT_EQ(submit_error({"--after"}), "--after needs a list of job IDs");
+  EXPECT_EQ(submit_error({"--after", "", "--", "x"}),
+            "--after needs a list of job IDs");
+  EXPECT_EQ(submit_error({"--after", "x", "--", "x"}), "not a job id: 'x'");
+  EXPECT_EQ(submit_error({"--after", "0", "--", "x"}), "not a job id: '0'");
+  EXPECT_EQ(submit_error({"--after", "4,", "--", "x"}), "not a job id: ''");
+  EXPECT_EQ(submit_error({"--after", "1", "--after", "2", "--", "x"}),
+            "--after given twice");
+}
+
 TEST(Cli, ParseSubmitUnknownOptionAndBareWord) {
   EXPECT_EQ(submit_error({"--gpus=2", "--", "x"}), "unknown option '--gpus=2'");
   EXPECT_EQ(submit_error({"-g", "2", "--", "x"}), "unknown option '-g'");

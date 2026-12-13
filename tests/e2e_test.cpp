@@ -91,6 +91,32 @@ TEST_F(E2e, CancelTakesSeveralIdsAndAll) {
   }
 }
 
+TEST_F(E2e, AfterStartsAChildOnlyWhenItsParentIsDone) {
+  ASSERT_NO_FATAL_FAILURE(up());
+  ASSERT_EQ(leslie({"submit", "--", "sleep", "1"}).out, "1\n");
+  ASSERT_EQ(leslie({"submit", "--after", "1", "--", "true"}).out, "2\n");
+  const auto parent = done_job(1);
+  const auto child = done_job(2);
+  ASSERT_TRUE(parent && parent->result && child && child->record);
+  EXPECT_LE(parent->result->finished_at, child->record->started_at);
+
+  // A failed parent leaves its child blocked until `cancel`.
+  ASSERT_EQ(leslie({"submit", "--", "false"}).out, "3\n");
+  ASSERT_EQ(leslie({"submit", "--after", "3", "--", "true"}).out, "4\n");
+  ASSERT_TRUE(done_job(3));
+  const std::string ls = leslie({"ls"}).out;
+  EXPECT_NE(ls.find("\n4   blocked"), std::string::npos) << ls;
+  EXPECT_EQ(leslie({"cancel", "4"}).code, 0);
+  const auto cancelled = done_job(4);
+  ASSERT_TRUE(cancelled && cancelled->result);
+  EXPECT_EQ(cancelled->result->kind, Result::Kind::cancelled);
+
+  const BinaryOutput unknown = leslie({"submit", "--after", "99", "--", "x"});
+  EXPECT_EQ(unknown.code, 1);
+  EXPECT_NE(unknown.err.find("--after: no job 99"), std::string::npos)
+      << unknown.err;
+}
+
 TEST_F(E2e, SubmitAfterDownNamesUp) {
   ASSERT_NO_FATAL_FAILURE(up());
   EXPECT_EQ(leslie({"down"}).code, 0);

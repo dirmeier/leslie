@@ -31,6 +31,7 @@ namespace {
 // it cannot read the exit status of a job it started.
 enum class JobState {
   pending,   // Waiting in `pending/`.
+  blocked,   // In `pending/`, but a parent failed, was cancelled or was lost.
   running,   // In `running/`, on a node whose node file is fresh.
   lost,      // Nobody knows how it ended.
   done,      // Ended with exit status 0.
@@ -39,11 +40,14 @@ enum class JobState {
 };
 
 // Gives the name of a state, as `ls` shows it.
-// Returns one of `pending`, `running`, `LOST`, `done`, `failed` or `cancelled`.
+// Returns one of `pending`, `blocked`, `running`, `LOST`, `done`, `failed` or
+// `cancelled`.
 std::string_view state_name(JobState state) {
   switch (state) {
     case JobState::pending:
       return "pending";
+    case JobState::blocked:
+      return "blocked";
     case JobState::running:
       return "running";
     case JobState::lost:
@@ -69,10 +73,10 @@ struct JobView {
   std::string host;
 };
 
-// Tells whether a job has not finished: it waits, runs or is lost.
+// Tells whether a job has not finished: it waits, is blocked, runs or is lost.
 bool is_active(JobState state) {
-  return state == JobState::pending || state == JobState::running ||
-         state == JobState::lost;
+  return state == JobState::pending || state == JobState::blocked ||
+         state == JobState::running || state == JobState::lost;
 }
 
 // Gives the state of a job from `done/`. A file with no result counts as
@@ -191,7 +195,32 @@ void add_done(const Paths& paths, LsScope scope, JobViews& jobs) {
   }
 }
 
+// Marks a pending job `blocked` when one of its parents failed, was cancelled
+// or was lost. A parent that `jobs` lacks (plain `ls` reads only the newest
+// jobs of `done/`) is read from `done/`; one that is nowhere counts as waiting.
+void mark_blocked(const Paths& paths, JobViews& jobs) {
+  const auto ended_badly = [&](int64_t parent) {
+    std::optional<JobState> state;
+    if (const auto it = jobs.find(parent); it != jobs.end()) {
+      state = it->second.state;
+    } else if (const auto job = read_job(paths.done_file(parent))) {
+      state = done_state(*job);
+    }
+    return state == JobState::failed || state == JobState::cancelled ||
+           state == JobState::lost;
+  };
+  for (auto& [id, view] : jobs) {
+    if (view.state == JobState::pending &&
+        std::ranges::any_of(view.job.after, ended_badly)) {
+      view.state = JobState::blocked;
+    }
+  }
+}
+
 // Lists the jobs of `pending/`, `running/` and `done/`.
+//
+// A pending job with a parent that will never end `done` is `blocked` (see
+// mark_blocked).
 //
 // A file that cannot be read or parsed, or whose ID differs from its name, is
 // skipped. A job found in two folders (a worker moved it during the scan)
@@ -217,6 +246,7 @@ std::vector<JobView> list_jobs(const Paths& paths,
   add_pending(paths, jobs);
   add_running(paths, nodes, jobs);
   add_done(paths, scope, jobs);
+  mark_blocked(paths, jobs);
   std::vector<JobView> views;
   for (auto& entry : jobs) {
     if (scope == LsScope::active && !is_active(entry.second.state)) continue;

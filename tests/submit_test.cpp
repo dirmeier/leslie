@@ -122,6 +122,28 @@ TEST_F(Submit, SubmitRefusesBadInput) {
   EXPECT_EQ(allocate_id(paths_), 1);
 }
 
+TEST_F(Submit, SubmitAfterNeedsParentsThatExist) {
+  SubmitRequest child = request();
+  child.after = {1};
+  EXPECT_EQ(submit(child).error(), "--after: no job 1");
+  EXPECT_TRUE(list_pending_ids(paths_).empty());
+
+  // A parent counts in each folder a job passes through.
+  ASSERT_EQ(*submit(request()), 1);
+  const auto pending_parent = submit(child);
+  ASSERT_TRUE(pending_parent) << pending_parent.error();
+  EXPECT_EQ(read_pending_job(paths_, *pending_parent)->after,
+            (std::vector<int64_t>{1}));
+  ASSERT_EQ(claim_job(paths_, 1, "n1"), ClaimResult::won);
+  EXPECT_TRUE(submit(child));
+  Job parent = *read_job(paths_.running_file(1, "n1"));
+  ASSERT_TRUE(finish_job(paths_, "n1", parent, 0));
+  EXPECT_TRUE(submit(child));
+
+  child.after = {1, 99};
+  EXPECT_EQ(submit(child).error(), "--after: no job 99");
+}
+
 TEST_F(Submit, SubmitRefusesDuringDrain) {
   ASSERT_TRUE(create_exclusive(paths_.tmp(), paths_.drain(), ""));
   const auto id = submit(request());

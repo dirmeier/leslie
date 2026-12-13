@@ -88,7 +88,8 @@ using Command = std::variant<command::Up, command::Submit, command::Ls,
 inline constexpr std::string_view usage_text =
     "usage: leslie <command> [arguments]\n"
     "  up [--hosts a,b]                     start the workers\n"
-    "  submit [--gpus N] [--cpus M] -- CMD  queue a job and print its ID\n"
+    "  submit [--gpus N] [--cpus M] [--after ID,...] -- CMD\n"
+    "                                       queue a job and print its ID\n"
     "  ls [-a | --active]                   list the jobs\n"
     "  logs ID [-f]                         print or follow the log of a job\n"
     "  cancel ID [ID...]                    cancel jobs\n"

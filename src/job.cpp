@@ -80,6 +80,11 @@ const auto job_fields = std::to_array<Field<JobParse>>({
        p.job.env.push_back(v);
        return true;
      }},
+    {"after",
+     [](JobParse& p, Value v) {
+       return parse_whole(v, p.job.after.emplace_back()) &&
+              p.job.after.back() > 0;
+     }},
     {"rec_gpu",
      [](JobParse& p, Value v) {
        p.record.gpus.push_back(v);
@@ -129,6 +134,7 @@ std::string serialize_job(const Job& job) {
   put_line(out, "submitted", job.submitted_at);
   for (const std::string& a : job.args) put_line(out, "arg", a);
   for (const std::string& e : job.env) put_line(out, "env", e);
+  for (const int64_t a : job.after) put_line(out, "after", a);
   if (job.record) {
     const Record& r = *job.record;
     for (const std::string& g : r.gpus) put_line(out, "rec_gpu", g);

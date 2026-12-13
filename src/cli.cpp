@@ -19,7 +19,7 @@
 namespace leslie {
 namespace {
 
-// The error for an argument before `--` that is not `--gpus` or `--cpus`.
+// The error for an argument before `--` that is not an option of `submit`.
 std::string unexpected_argument(const std::string& argument) {
   if (argument.starts_with('-')) {
     return std::format("unknown option '{}'", argument);
@@ -48,9 +48,26 @@ std::expected<SubmitRequest, std::string> parse_submit(
     const std::vector<std::string>& args) {
   std::optional<int> gpus;
   std::optional<int> cpus;
+  std::optional<std::vector<int64_t>> after;
   size_t i = 0;
   for (; i < args.size() && args[i] != "--"; ++i) {
     const std::string& option = args[i];
+    if (option == "--after") {
+      if (after) return std::unexpected("--after given twice");
+      if (++i == args.size()) {
+        return std::unexpected("--after needs a list of job IDs");
+      }
+      after.emplace();
+      for (const std::string_view text : split(args[i], ',')) {
+        const auto id = parse_id(text);
+        if (!id) return std::unexpected(id.error());
+        after->push_back(*id);
+      }
+      if (after->empty()) {
+        return std::unexpected("--after needs a list of job IDs");
+      }
+      continue;
+    }
     if (option != "--gpus" && option != "--cpus") {
       return std::unexpected(unexpected_argument(option));
     }
@@ -63,8 +80,10 @@ std::expected<SubmitRequest, std::string> parse_submit(
   if (i == args.size()) {
     return std::unexpected("missing '--' before the command");
   }
-  SubmitRequest request{
-      .gpus = gpus.value_or(0), .cpus = cpus.value_or(1), .command = {}};
+  SubmitRequest request{.gpus = gpus.value_or(0),
+                        .cpus = cpus.value_or(1),
+                        .command = {},
+                        .after = after.value_or(std::vector<int64_t>{})};
   request.command.assign(args.begin() + static_cast<std::ptrdiff_t>(i) + 1,
                          args.end());
   if (request.command.empty()) {

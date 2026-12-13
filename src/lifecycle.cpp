@@ -146,6 +146,14 @@ std::expected<void, std::string> return_to_pending(const Paths& paths,
   return {};
 }
 
+bool parents_done(const Paths& paths, const Job& job) {
+  return std::ranges::all_of(job.after, [&](int64_t parent) {
+    const std::optional<Job> done = read_job(paths.done_file(parent));
+    return done && done->result && done->result->kind == Result::Kind::exited &&
+           done->result->exit_code == 0;
+  });
+}
+
 bool cancel_requested(const Paths& paths, int64_t id) {
   return path_exists(paths.cancel_marker(id));
 }
@@ -197,6 +205,15 @@ std::expected<int64_t, std::string> submit_job(const Paths& paths,
     return std::unexpected(*problem);
   }
 
+  // The checks follow the moves of a job (pending, running, done), so a job
+  // that moves during the checks is still found.
+  for (const int64_t parent : request.after) {
+    if (!path_exists(paths.pending_file(parent)) &&
+        !find_running(paths, parent) && !path_exists(paths.done_file(parent))) {
+      return std::unexpected(std::format("--after: no job {}", parent));
+    }
+  }
+
   const fs::path cwd = fs::current_path(ec);
   if (ec) {
     return std::unexpected(
@@ -210,6 +227,7 @@ std::expected<int64_t, std::string> submit_job(const Paths& paths,
   job.submitted_at = std::time(nullptr);
   job.args = request.command;
   job.env = current_environment();
+  job.after = request.after;
   try {
     job.id = allocate_id(paths);
   } catch (const std::exception& e) {

@@ -286,6 +286,32 @@ TEST_F(WorkerFixture, WaitingJobStartsWhenGpusAreFree) {
   EXPECT_TRUE(is_done(1));
 }
 
+TEST_F(WorkerFixture, AfterWaitsUntilTheParentIsDone) {
+  put(make_job(1, {"sleep", "0.3"}));
+  Job child = make_job(2, {"true"});
+  child.after = {1};
+  put(child);
+  make_worker();
+  worker_->tick();
+  EXPECT_TRUE(path_exists(paths_.running_file(1, test_host)));
+  EXPECT_TRUE(path_exists(paths_.pending_file(2)));  // Free cores, but waits.
+  ASSERT_TRUE(tick_until_done(2));
+  EXPECT_LE(result_of(1)->finished_at,
+            read_job(paths_.done_file(2))->record->started_at);
+}
+
+TEST_F(WorkerFixture, AfterAFailedParentNeverStarts) {
+  put(make_job(1, {"false"}));
+  Job child = make_job(2, {"true"});
+  child.after = {1};
+  put(child);
+  make_worker();
+  ASSERT_TRUE(tick_until_done(1));
+  for (int i = 0; i < 3; ++i) worker_->tick();
+  EXPECT_TRUE(path_exists(paths_.pending_file(2)));
+  EXPECT_FALSE(is_done(2));
+}
+
 TEST_F(WorkerFixture, TwoJobsGetDifferentGpus) {
   for (const int id : {1, 2}) {
     put(make_job(id, {"sh", "-c", "echo $CUDA_VISIBLE_DEVICES"}, 1));

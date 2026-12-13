@@ -59,6 +59,8 @@ struct Job {
   std::vector<std::string> args;
   // The environment of the submitting shell, as `NAME=VALUE` strings.
   std::vector<std::string> env;
+  // The jobs that must end `done` before this one starts (`submit --after`).
+  std::vector<int64_t> after;
   // Set once the job has started.
   std::optional<Record> record;
   // Set once the job has ended.
