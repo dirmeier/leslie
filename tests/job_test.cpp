@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace leslie {
 namespace {
@@ -52,6 +54,20 @@ TEST(Job, RoundTripKeepsEverything) {
   EXPECT_EQ(p->result->kind, Result::Kind::exited);
   EXPECT_EQ(p->result->exit_code, 3);
   EXPECT_EQ(p->result->finished_at, 1700000200);
+}
+
+TEST(Job, AfterRoundTripsAndIsEmptyInAnOldFile) {
+  Job j = make_job();
+  EXPECT_TRUE(parse_job(serialize_job(j))->after.empty());
+  j.after = {3, 5};
+  const std::string text = serialize_job(j);
+  EXPECT_NE(text.find("after 3\nafter 5\n"), std::string::npos);
+  EXPECT_EQ(parse_job(text)->after, (std::vector<int64_t>{3, 5}));
+}
+
+TEST(Job, RejectsABadAfter) {
+  EXPECT_FALSE(parse_job("id 1\narg x\nafter 0\n"));
+  EXPECT_FALSE(parse_job("id 1\narg x\nafter x\n"));
 }
 
 // Pins the exact bytes of a job file: the order of the keys, the escapes, and

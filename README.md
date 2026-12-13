@@ -49,8 +49,9 @@ To build from source:
 ```bash
 leslie up                                  # start the worker of this machine
 leslie submit --gpus 1 --cpus 8 -- python train.py --lr 0.1
+leslie submit --after 1 -- python evaluate.py   # start when job 1 is done
 leslie ls                                  # active jobs and the 20 last finished
-leslie ls --active                         # only waiting, running and lost jobs
+leslie ls --active                         # only unfinished jobs
 leslie logs 1 -f                           # follow the log of job 1
 leslie cancel 1 2                          # cancel jobs 1 and 2
 leslie cancel --all                        # cancel every waiting and running job
@@ -69,7 +70,7 @@ leslie up [--hosts a,b]
 `submit` starts a worker if none runs.
 
 ```shell
-leslie submit [--gpus N] [--cpus M] -- CMD
+leslie submit [--gpus N] [--cpus M] [--after ID,...] -- CMD
 ```
 
 `submit` queues a job and prints its ID. Give that ID to `logs` and `cancel`.
@@ -83,6 +84,13 @@ shared disk can capture it.
 known node could ever run, such as 8 GPUs when the largest node has 4, and it
 says what the largest node has. A queue with no node file yet accepts every job.
 
+`--after 4,5` makes the job wait until jobs 4 and 5 are `done`. Each ID must be
+a job that exists, else `submit` refuses the job. If a parent job fails, is
+cancelled or is lost, the job can never start: `ls` shows it as `blocked`, and
+it waits until you `cancel` it. `leslie` never cancels it by itself.
+A parent that is `LOST` because its node stopped answering may still come back
+and end `done`; then the job starts after all.
+
 ```shell
 leslie ls [-a | --active]
 ```
@@ -94,7 +102,8 @@ columns are `ID STATE GPUS CPUS NODE AGE COMMAND`.
 
 | State | Meaning |
 |---|---|
-| `pending` | The job waits for free GPUs and cores |
+| `pending` | The job waits for free GPUs and cores, or for its `--after` jobs |
+| `blocked` | The job waits for an `--after` job that failed, was cancelled or was lost |
 | `running` | A worker started the job |
 | `done` | The command exited with status 0 |
 | `failed` | The command exited with another status |
@@ -248,7 +257,8 @@ get a GPU that a real job uses. The test jobs only sleep, so this does no harm.
 - A node counts as down after 180 seconds without an update of its node file.
   Its running jobs show as `LOST` then.
 - `submit` and `ls` read the job files, so they get slow from about 10,000 jobs.
-- There are no priorities, no job dependencies and no repeat of a failed job.
+- There are no priorities and no repeat of a failed job. `--after` waits only
+  for jobs that end `done`.
 
 ## Development
 

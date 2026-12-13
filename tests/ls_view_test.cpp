@@ -485,5 +485,55 @@ TEST_F(LsView, StateNamesAreTheWordsLsPrints) {
   EXPECT_EQ(rows(ls()), want);
 }
 
+// The child of a parent that will never be `done` is blocked. One whose parent
+// waits, runs or is done stays pending.
+TEST_F(LsView, BlockedWhenAParentEndedBadly) {
+  write_node("up", fresh());
+  write_node("gone", stale());
+  put_pending(make_job(1));
+  put_running(make_job(2), "up");
+  put_running(make_job(3), "gone");
+  put_done(make_job(4), exited(0));
+  put_done(make_job(5), exited(1));
+  put_done(make_job(6), ended(Result::Kind::cancelled));
+  put_done(make_job(7), ended(Result::Kind::lost));
+  for (int64_t parent = 1; parent <= 7; ++parent) {
+    Job child = make_job(10 + parent);
+    child.after = {parent};
+    put_pending(child);
+  }
+  Job two_parents = make_job(20);
+  two_parents.after = {4, 5};
+  put_pending(two_parents);
+
+  const std::vector<std::pair<int64_t, std::string>> children = {
+      {11, "pending"}, {12, "pending"}, {13, "blocked"}, {14, "pending"},
+      {15, "blocked"}, {16, "blocked"}, {17, "blocked"}, {20, "blocked"},
+  };
+  auto all = rows(ls());
+  std::erase_if(all, [](const auto& row) { return row.first < 10; });
+  EXPECT_EQ(all, children);
+  auto active = rows(ls_active());
+  std::erase_if(active, [](const auto& row) { return row.first < 10; });
+  EXPECT_EQ(active, children);
+}
+
+// A failed parent that is not among the 20 finished jobs `ls` reads still
+// blocks its child.
+TEST_F(LsView, BlockedByAnOldParent) {
+  put_done(make_job(1), exited(1));
+  fs::last_write_time(paths_.done_file(1),
+                      fs::file_time_type::clock::now() - std::chrono::hours(9));
+  for (int64_t id = 2; id <= 30; ++id) put_done(make_job(id), exited(0));
+  Job child = make_job(31);
+  child.after = {1};
+  put_pending(child);
+
+  const auto all = rows(ls());
+  EXPECT_FALSE(std::ranges::contains(ids(ls()), 1));
+  ASSERT_FALSE(all.empty());
+  EXPECT_EQ(all.back(), (std::pair<int64_t, std::string>{31, "blocked"}));
+}
+
 }  // namespace
 }  // namespace leslie

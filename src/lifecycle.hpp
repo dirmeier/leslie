@@ -22,6 +22,8 @@ struct SubmitRequest {
   int cpus;
   // The command and its arguments.
   std::vector<std::string> command;
+  // The jobs that must end `done` before this one starts.
+  std::vector<int64_t> after = {};
 };
 
 // Tells why no node can ever run a request.
@@ -96,6 +98,11 @@ std::expected<void, std::string> return_to_pending(const Paths& paths,
 std::expected<void, std::string> finish_job(const Paths& paths,
                                             std::string_view host, Job& job,
                                             std::optional<int> exit_code);
+
+// Tells whether every job in `job.after` is in `done/` and exited with status
+// 0, so `job` may start. A parent that failed, was cancelled or was lost keeps
+// `job` waiting for good: the user cancels it.
+[[nodiscard]] bool parents_done(const Paths& paths, const Job& job);
 
 // Removes the cancel marker of a job that is in `done/`: nobody reads it any
 // more. Any other marker is left alone. An error is ignored.

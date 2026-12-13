@@ -211,6 +211,9 @@ void Worker::start_jobs() {
   for (const int64_t id : ids) {
     const Job* const job = read_pending(id);
     if (job == nullptr || waiting_.at(id).retry_at > now) continue;
+    // shortcut: this rereads the parents' files every poll; cache the result
+    // in `waiting_` if many jobs wait on parents.
+    if (!parents_done(config_.paths, *job)) continue;
     requests.push_back(Request{id, job->gpus, job->cpus});
   }
   for (const Assignment& assignment : place(free_resources(), requests)) {
