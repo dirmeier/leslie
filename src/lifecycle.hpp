@@ -104,6 +104,12 @@ std::expected<void, std::string> finish_job(const Paths& paths,
 // `job` waiting for good: the user cancels it.
 [[nodiscard]] bool parents_done(const Paths& paths, const Job& job);
 
+// Finds a parent of `job` that is in `done/` but did not exit with status 0,
+// so `job` can never start.
+// Returns the ID of the first such parent, or nothing.
+[[nodiscard]] std::optional<int64_t> failed_parent(const Paths& paths,
+                                                   const Job& job);
+
 // Removes the cancel marker of a job that is in `done/`: nobody reads it any
 // more. Any other marker is left alone. An error is ignored.
 // Returns true if it removed a marker.

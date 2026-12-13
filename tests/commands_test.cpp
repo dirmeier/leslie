@@ -375,6 +375,22 @@ TEST_F(Commands, LogsOfAJobWithoutLogSaysItHasNotStarted) {
   EXPECT_EQ(logs.err, "leslie: job 4 has not started\n");
 }
 
+// A job that a failed parent keeps from starting never gets a log, so `-f`
+// says so instead of waiting for ever.
+TEST_F(Commands, LogsFollowOfABlockedJobSaysItIsBlocked) {
+  Job parent = make_job(3);
+  parent.result = Result{Result::Kind::exited, 1, 2000};
+  write_job_file(paths_.done_file(3), parent);
+  Job child = make_job(4);
+  child.after = {3};
+  write_job_file(paths_.pending_file(4), child);
+  const Output logs = capture([&] { return cmd_logs(paths_, 4, true); });
+  EXPECT_EQ(logs.code, 1);
+  EXPECT_EQ(logs.out, "");
+  EXPECT_EQ(logs.err,
+            "leslie: job 4 is blocked: job 3 did not end done; cancel it\n");
+}
+
 TEST_F(Commands, LogsFollowWaitsForTheLogAndReadsUntilTheJobEnds) {
   write_node("n01");
   const fs::path running = paths_.running_file(6, "n01");

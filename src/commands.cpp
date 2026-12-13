@@ -121,16 +121,24 @@ void pause_between_polls() {
 }
 
 // Opens the log of a job. With `follow`, it waits for a job that is `active` to
-// create the log.
+// create the log, but not for a job that a failed parent keeps from starting.
 // Returns the file, or nothing after naming the problem on stderr.
-std::optional<FileDescriptor> open_log(const fs::path& log, int64_t id,
+std::optional<FileDescriptor> open_log(const Paths& paths, int64_t id,
                                        bool follow, JobActivity& active) {
+  const fs::path log = paths.log_file(id);
   for (;;) {
     auto file = FileDescriptor::open_file(log, O_RDONLY | O_CLOEXEC);
     if (file) return std::move(*file);
     if (file.error() != std::errc::no_such_file_or_directory || !follow ||
         !active()) {
       print_error("job {} has not started", id);
+      return std::nullopt;
+    }
+    const std::optional<Job> pending = read_pending_job(paths, id);
+    if (const auto parent =
+            pending ? failed_parent(paths, *pending) : std::nullopt) {
+      print_error("job {} is blocked: job {} did not end done; cancel it", id,
+                  *parent);
       return std::nullopt;
     }
     pause_between_polls();
@@ -281,7 +289,7 @@ int cmd_logs(const Paths& paths, int64_t id, bool follow) {
     return 1;
   }
   JobActivity active(paths, id);
-  const auto file = open_log(log, id, follow, active);
+  const auto file = open_log(paths, id, follow, active);
   if (!file) return 1;
   for (;;) {
     // Asked before the read: whatever the job wrote before it ended is read.
