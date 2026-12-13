@@ -373,7 +373,27 @@ int cmd_clear(const Paths& paths) {
       code = 1;
     }
   }
-  say("jobs deleted: {}, blocked jobs cancelled: {}", deleted, cancelled);
+  // The logs are listed before the jobs: a job that starts after this listing
+  // writes a log that is not in it, and one that starts before is active.
+  const std::vector<std::string> log_names = list_names(paths.logs());
+  const std::vector<int64_t> active = list_active_ids(paths);
+  size_t logs = 0;
+  for (std::string_view name : log_names) {
+    if (!name.ends_with(".log")) continue;
+    name.remove_suffix(4);
+    const std::optional<int64_t> id = parse_file_id(name);  // Not worker-*.
+    if (!id || std::ranges::binary_search(active, *id)) continue;
+    std::error_code ec;
+    if (fs::remove(paths.log_file(*id), ec)) {
+      ++logs;
+    } else if (ec) {
+      print_error("cannot delete {}: {}", paths.log_file(*id).string(),
+                  ec.message());
+      code = 1;
+    }
+  }
+  say("jobs deleted: {}, blocked jobs cancelled: {}, logs deleted: {}", deleted,
+      cancelled, logs);
   return code;
 }
 

@@ -55,7 +55,7 @@ leslie ls --active                         # only unfinished jobs
 leslie logs 1 -f                           # follow the log of job 1
 leslie cancel 1 2                          # cancel jobs 1 and 2
 leslie cancel --all                        # cancel every waiting and running job
-leslie clear                               # delete the failed and cancelled jobs
+leslie clear                               # delete ended jobs and their logs
 leslie down                                # stop the workers once idle
 ```
 
@@ -136,9 +136,11 @@ leslie clear
 
 `clear` deletes the failed, cancelled and lost jobs (the files in `done/`). A
 `blocked` job would start once its failed parent is gone, so `clear` first
-cancels every blocked job, then the jobs that wait on those, and so on. It
-leaves waiting and running jobs and all logs alone. The last line counts the
-jobs deleted and the blocked jobs cancelled.
+cancels every blocked job, then the jobs that wait on those, and so on. Then
+it deletes the log of every job that does not wait or run, the jobs that
+succeeded included. It leaves waiting and running jobs, their logs and the worker
+logs alone. The last line counts the jobs deleted, the blocked jobs cancelled
+and the logs deleted.
 
 ```shell
 leslie cancel ID [ID...]
@@ -226,7 +228,7 @@ two jobs.
 | `running/` | Claimed jobs: `<id>.<host>.job`, and `<id>.cancel` markers |
 | `done/` | Failed, cancelled and lost jobs, until `clear` (a job that succeeds is deleted) |
 | `nodes/` | One file per worker: its GPUs and cores |
-| `logs/` | `<id>.log` of each job, and `worker-<host>.log` |
+| `logs/` | `<id>.log` of each job until `clear`, and `worker-<host>.log` |
 | `ids/`, `tmp/` | The newest 1000 job IDs (never delete `ids/`: an ID would be used twice), and files being written before they move |
 | `hosts`, `DRAIN` | Optional host list for `up`; the marker that `down` creates |
 
@@ -276,7 +278,7 @@ get a GPU that a real job uses. The test jobs only sleep, so this does no harm.
   Its running jobs show as `LOST` then.
 - `ls` reads every waiting, running and failed job file, so it gets slow from
   about 10,000 of them. `clear` removes the failed ones.
-- `logs/` keeps the log of every job. Delete old logs yourself.
+- `logs/` keeps the log of every job until `clear`.
 - There are no priorities and no repeat of a failed job. `--after` waits only
   for jobs that succeed.
 
