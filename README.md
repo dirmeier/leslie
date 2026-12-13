@@ -121,6 +121,8 @@ leslie logs ID [-f]
 ```
 
 `logs` prints the output and the error messages of the job. `-f` follows them.
+For a job that has not started, `-f` waits for it. It stops with an error for
+a `blocked` job, which never starts.
 
 ```shell
 leslie cancel ID [ID...]

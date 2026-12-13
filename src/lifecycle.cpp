@@ -154,6 +154,17 @@ bool parents_done(const Paths& paths, const Job& job) {
   });
 }
 
+std::optional<int64_t> failed_parent(const Paths& paths, const Job& job) {
+  for (const int64_t parent : job.after) {
+    const std::optional<Job> done = read_job(paths.done_file(parent));
+    if (done && !(done->result && done->result->kind == Result::Kind::exited &&
+                  done->result->exit_code == 0)) {
+      return parent;
+    }
+  }
+  return std::nullopt;
+}
+
 bool cancel_requested(const Paths& paths, int64_t id) {
   return path_exists(paths.cancel_marker(id));
 }
