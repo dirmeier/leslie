@@ -99,9 +99,11 @@ int cmd_cancel_all(const Paths& paths);
 // `leslie clear`: deletes the jobs of `done/` (the failed, cancelled and lost
 // ones; jobs that succeeded leave no file). A waiting job whose parent is
 // there would start once the parent is gone, so it is cancelled first, and so
-// are its own children in turn. Logs stay.
+// are its own children in turn. Then it deletes the log of every job that does
+// not wait or run (`worker-<host>.log` stays).
 //
-// It prints how many jobs it deleted and how many waiting jobs it cancelled.
+// It prints how many jobs it deleted, how many waiting jobs it cancelled and
+// how many logs it deleted.
 //
 // Returns 0, or 1 if a job could not be cancelled or deleted.
 int cmd_clear(const Paths& paths);

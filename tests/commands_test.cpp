@@ -408,12 +408,21 @@ TEST_F(Commands, ClearCancelsBlockedChainsAndEmptiesDone) {
   waits.after = {4};
   write_job_file(paths_.pending_file(5), waits);
 
+  // Logs: job 6 succeeded and left only its log; job 4 runs.
+  for (const int64_t id : {1, 4, 6}) append(paths_.log_file(id), "out\n");
+  append(paths_.worker_log("n01"), "worker\n");
+
   const Output clear = capture([&] { return cmd_clear(paths_); });
   EXPECT_EQ(clear.code, 0) << clear.err;
-  EXPECT_EQ(clear.out, "jobs deleted: 3, blocked jobs cancelled: 2\n");
+  EXPECT_EQ(clear.out,
+            "jobs deleted: 3, blocked jobs cancelled: 2, logs deleted: 2\n");
   EXPECT_TRUE(list_job_ids(paths_.done()).empty());
   EXPECT_EQ(list_pending_ids(paths_), std::vector<int64_t>{5});
   EXPECT_TRUE(path_exists(paths_.running_file(4, "n01")));
+  EXPECT_FALSE(path_exists(paths_.log_file(1)));
+  EXPECT_FALSE(path_exists(paths_.log_file(6)));
+  EXPECT_TRUE(path_exists(paths_.log_file(4)));
+  EXPECT_TRUE(path_exists(paths_.worker_log("n01")));
 }
 
 TEST_F(Commands, LogsFollowWaitsForTheLogAndReadsUntilTheJobEnds) {

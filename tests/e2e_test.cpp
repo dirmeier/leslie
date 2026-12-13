@@ -118,7 +118,10 @@ TEST_F(E2e, AfterStartsAChildOnlyWhenItsParentIsDone) {
   EXPECT_NE(ls.find("\n5   blocked"), std::string::npos) << ls;
   const BinaryOutput clear = leslie({"clear"});
   EXPECT_EQ(clear.code, 0) << clear.err;
-  EXPECT_EQ(clear.out, "jobs deleted: 3, blocked jobs cancelled: 2\n");
+  // Logs of jobs 1 to 4; jobs 5 and 6 never started.
+  EXPECT_EQ(clear.out,
+            "jobs deleted: 3, blocked jobs cancelled: 2, logs deleted: 4\n");
+  EXPECT_FALSE(path_exists(paths_.log_file(1)));
   EXPECT_EQ(leslie({"ls"}).out,
             "ID  STATE    GPUS  CPUS  NODE  AGE   COMMAND\n");
 
