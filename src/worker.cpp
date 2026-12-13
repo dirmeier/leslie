@@ -207,13 +207,16 @@ void Worker::start_jobs() {
     return !std::ranges::binary_search(ids, entry.first);
   });
   const auto now = std::chrono::steady_clock::now();
+  // Read once for all jobs, so a big sweep with --after costs a few listings.
+  std::optional<std::vector<int64_t>> active;
   std::vector<Request> requests;
   for (const int64_t id : ids) {
     const Job* const job = read_pending(id);
     if (job == nullptr || waiting_.at(id).retry_at > now) continue;
-    // shortcut: this rereads the parents' files every poll; cache the result
-    // in `waiting_` if many jobs wait on parents.
-    if (!parents_done(config_.paths, *job)) continue;
+    if (!job->after.empty()) {
+      if (!active) active = list_active_ids(config_.paths);
+      if (!parents_done(config_.paths, *job, *active)) continue;
+    }
     requests.push_back(Request{id, job->gpus, job->cpus});
   }
   for (const Assignment& assignment : place(free_resources(), requests)) {

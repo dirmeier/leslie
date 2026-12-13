@@ -194,11 +194,29 @@ TEST_F(Lifecycle, DropMarkerOfFinishedJobKeepsTheMarkerOfOtherJobs) {
   touch(paths_.cancel_marker(2));
   touch(paths_.done_file(1));
   touch(paths_.done_file(3));
+  touch(paths_.running_file(2, "n01"));
+  touch(paths_.cancel_marker(4));
+  touch(paths_.pending_file(4));
+  touch(paths_.cancel_marker(5));
   EXPECT_TRUE(drop_marker_of_finished_job(paths_, 1));
   EXPECT_FALSE(path_exists(paths_.cancel_marker(1)));
-  EXPECT_FALSE(drop_marker_of_finished_job(paths_, 2));  // Not in done/.
+  EXPECT_FALSE(drop_marker_of_finished_job(paths_, 2));  // Still running.
   EXPECT_TRUE(path_exists(paths_.cancel_marker(2)));
   EXPECT_FALSE(drop_marker_of_finished_job(paths_, 3));  // No marker.
+  EXPECT_FALSE(drop_marker_of_finished_job(paths_, 4));  // Back in pending/.
+  EXPECT_TRUE(path_exists(paths_.cancel_marker(4)));
+  // Job 5 is in no folder: it succeeded, and its file was deleted.
+  EXPECT_TRUE(drop_marker_of_finished_job(paths_, 5));
+}
+
+TEST_F(Lifecycle, FinishJobDeletesAJobThatSucceeded) {
+  Job job = running_job(6);
+  ASSERT_TRUE(finish_job(paths_, "n01", job, 0));
+  EXPECT_EQ(job.result->exit_code, 0);
+  EXPECT_FALSE(path_exists(paths_.running_file(6, "n01")));
+  EXPECT_FALSE(path_exists(paths_.done_file(6)));
+  // A second call, after a lost reply, finds nothing and succeeds.
+  EXPECT_TRUE(finish_job(paths_, "n01", job, 0));
 }
 
 TEST_F(Lifecycle, FinishJobPrefersTheMarkerThenTheExitCodeThenLost) {
@@ -344,6 +362,21 @@ TEST_F(Lifecycle, CancelJobOfAFinishedJobChangesNothing) {
 TEST_F(Lifecycle, CancelJobOfAnUnknownIdFindsNoJob) {
   EXPECT_EQ(cancel_job(paths_, 99).kind, CancelOutcome::Kind::no_such_job);
   EXPECT_FALSE(path_exists(paths_.cancel_marker(99)));
+}
+
+// A job that succeeded left no file, but its ID was handed out.
+TEST_F(Lifecycle, CancelJobOfASucceededJobSaysItFinished) {
+  ASSERT_EQ(allocate_id(paths_), 1);
+  EXPECT_EQ(cancel_job(paths_, 1).kind, CancelOutcome::Kind::already_finished);
+  EXPECT_EQ(cancel_job(paths_, 2).kind, CancelOutcome::Kind::no_such_job);
+}
+
+TEST_F(Lifecycle, ListActiveIdsReadsPendingAndRunning) {
+  touch(paths_.pending_file(3));
+  touch(paths_.running_file(1, "n01"));
+  touch(paths_.cancel_marker(1));
+  touch(paths_.done_file(2));
+  EXPECT_EQ(list_active_ids(paths_), (std::vector<int64_t>{1, 3, 3}));
 }
 
 TEST_F(Lifecycle, CancelJobReportsAFailedWriteOfTheMarker) {

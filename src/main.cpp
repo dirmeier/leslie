@@ -53,6 +53,9 @@ struct Execute {
     return cancel.all ? cmd_cancel_all(paths_from_env())
                       : cmd_cancel_ids(paths_from_env(), cancel.ids);
   }
+  int operator()(const command::Clear&) const {
+    return cmd_clear(paths_from_env());
+  }
   int operator()(const command::Down&) const {
     return cmd_down(paths_from_env());
   }

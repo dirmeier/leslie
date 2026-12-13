@@ -177,7 +177,14 @@ protected:
     if (!ok) ADD_FAILURE() << "timed out waiting for the worker";
     return ok;
   }
-  bool is_done(int64_t id) const { return path_exists(paths_.done_file(id)); }
+  // A job has ended when its file is in done/, or when it succeeded: then it
+  // has a log, and its file is in no folder.
+  bool is_done(int64_t id) const {
+    return path_exists(paths_.done_file(id)) ||
+           (path_exists(paths_.log_file(id)) &&
+            !path_exists(paths_.pending_file(id)) &&
+            !path_exists(paths_.running_file(id, test_host)));
+  }
   bool tick_until_done(int64_t id) {
     return tick_until([&] { return is_done(id); });
   }
@@ -230,28 +237,26 @@ protected:
 
 const std::vector<std::string> both_gpus = {"GPU-a", "GPU-b"};
 
-TEST_F(WorkerFixture, RunsJobAndMovesItToDone) {
+TEST_F(WorkerFixture, RunsJobAndDeletesItWhenItSucceeds) {
   const time_t before = std::time(nullptr);
-  put(make_job(1, {"sh", "-c", "echo $CUDA_VISIBLE_DEVICES $LESLIE_GPUS"}, 1));
+  put(make_job(
+      1, {"sh", "-c", "echo $CUDA_VISIBLE_DEVICES $LESLIE_GPUS; sleep 0.3"},
+      1));
   make_worker();
-  ASSERT_TRUE(tick_until_done(1));
+  worker_->tick();
+  const auto job = read_job(paths_.running_file(1, test_host));
   const time_t after = std::time(nullptr);
-  EXPECT_TRUE(
-      read_job(paths_.done_file(1))->env.empty());  // make_job sets PATH.
-
-  EXPECT_EQ(read_text(paths_.log_file(1)), "GPU-a 1\n");
-  const auto job = read_job(paths_.done_file(1));
-  ASSERT_TRUE(job && job->result && job->record);
-  EXPECT_EQ(job->result->kind, Result::Kind::exited);
-  EXPECT_EQ(job->result->exit_code, 0);
-  EXPECT_GE(job->result->finished_at, before);
-  EXPECT_LE(job->result->finished_at, after);
+  ASSERT_TRUE(job && job->record);
   EXPECT_EQ(job->record->gpus, std::vector<std::string>{"GPU-a"});
   EXPECT_EQ(job->record->cores, std::vector<int>{cores_[0]});
   EXPECT_GT(job->record->pgid, 1);
   EXPECT_GE(job->record->started_at, before);
   EXPECT_LE(job->record->started_at, after);
   EXPECT_EQ(job->record->boot_id, "test-boot");
+
+  ASSERT_TRUE(tick_until_done(1));
+  EXPECT_EQ(read_text(paths_.log_file(1)), "GPU-a 1\n");
+  EXPECT_FALSE(path_exists(paths_.done_file(1)));  // It succeeded.
   EXPECT_TRUE(dir_is_empty(paths_.running()));
   EXPECT_TRUE(dir_is_empty(paths_.pending()));
 
@@ -296,8 +301,7 @@ TEST_F(WorkerFixture, AfterWaitsUntilTheParentIsDone) {
   EXPECT_TRUE(path_exists(paths_.running_file(1, test_host)));
   EXPECT_TRUE(path_exists(paths_.pending_file(2)));  // Free cores, but waits.
   ASSERT_TRUE(tick_until_done(2));
-  EXPECT_LE(result_of(1)->finished_at,
-            read_job(paths_.done_file(2))->record->started_at);
+  EXPECT_FALSE(path_exists(paths_.done_file(1)));  // Succeeded and deleted.
 }
 
 TEST_F(WorkerFixture, AfterAFailedParentNeverStarts) {
@@ -342,7 +346,8 @@ TEST_F(WorkerFixture, MissingCommandIsAFailedJob) {
 }
 
 TEST_F(WorkerFixture, LeaderExitKeepsGpusUntilGroupGone) {
-  put(make_job(1, {"sh", "-c", "sleep 30 & exit 0"}, 1));
+  // Exit status 3, so the job keeps its file and its result can be read.
+  put(make_job(1, {"sh", "-c", "sleep 30 & exit 3"}, 1));
   make_worker();
   ASSERT_TRUE(worker_->tick());
   const auto started = read_job(paths_.running_file(1, test_host));
@@ -363,7 +368,7 @@ TEST_F(WorkerFixture, LeaderExitKeepsGpusUntilGroupGone) {
   const auto result = result_of(1);
   ASSERT_TRUE(result.has_value());
   EXPECT_EQ(result->kind, Result::Kind::exited);
-  EXPECT_EQ(result->exit_code, 0);
+  EXPECT_EQ(result->exit_code, 3);
 }
 
 TEST_F(WorkerFixture, ExitCodeFromSignalIs128PlusSignal) {
@@ -616,9 +621,7 @@ TEST_F(WorkerFixture, FailedRecordWriteReturnsJobToPending) {
   // With tmp/ back the job runs.
   ASSERT_TRUE(tick_until_done(1));
   EXPECT_TRUE(path_exists(ran));
-  const auto result = result_of(1);
-  ASSERT_TRUE(result.has_value());
-  EXPECT_EQ(result->kind, Result::Kind::exited);
+  EXPECT_FALSE(path_exists(paths_.done_file(1)));  // It succeeded.
 }
 
 // A job that cannot start (the disk is full) must not be claimed and given back

@@ -391,6 +391,31 @@ TEST_F(Commands, LogsFollowOfABlockedJobSaysItIsBlocked) {
             "leslie: job 4 is blocked: job 3 did not end done; cancel it\n");
 }
 
+// `clear` cancels the chain of jobs that wait on a failed job, then deletes
+// every job of done/. A job whose parent still runs is left alone.
+TEST_F(Commands, ClearCancelsBlockedChainsAndEmptiesDone) {
+  Job failed = make_job(1);
+  failed.result = Result{Result::Kind::exited, 1, 2000};
+  write_job_file(paths_.done_file(1), failed);
+  Job child = make_job(2);
+  child.after = {1};
+  write_job_file(paths_.pending_file(2), child);
+  Job grandchild = make_job(3);
+  grandchild.after = {2};
+  write_job_file(paths_.pending_file(3), grandchild);
+  write_job_file(paths_.running_file(4, "n01"), started_job(4, 4242));
+  Job waits = make_job(5);
+  waits.after = {4};
+  write_job_file(paths_.pending_file(5), waits);
+
+  const Output clear = capture([&] { return cmd_clear(paths_); });
+  EXPECT_EQ(clear.code, 0) << clear.err;
+  EXPECT_EQ(clear.out, "jobs deleted: 3, blocked jobs cancelled: 2\n");
+  EXPECT_TRUE(list_job_ids(paths_.done()).empty());
+  EXPECT_EQ(list_pending_ids(paths_), std::vector<int64_t>{5});
+  EXPECT_TRUE(path_exists(paths_.running_file(4, "n01")));
+}
+
 TEST_F(Commands, LogsFollowWaitsForTheLogAndReadsUntilTheJobEnds) {
   write_node("n01");
   const fs::path running = paths_.running_file(6, "n01");

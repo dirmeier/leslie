@@ -68,6 +68,9 @@ struct Cancel {
   bool all = false;
 };
 
+// `leslie clear`.
+struct Clear {};
+
 // `leslie down`.
 struct Down {};
 
@@ -80,9 +83,10 @@ struct ShowVersion {};
 }  // namespace command
 
 // One of the commands.
-using Command = std::variant<command::Up, command::Submit, command::Ls,
-                             command::Logs, command::Cancel, command::Down,
-                             command::RunWorker, command::ShowVersion>;
+using Command =
+    std::variant<command::Up, command::Submit, command::Ls, command::Logs,
+                 command::Cancel, command::Clear, command::Down,
+                 command::RunWorker, command::ShowVersion>;
 
 // The text that `leslie` prints for a wrong command line.
 inline constexpr std::string_view usage_text =
@@ -95,6 +99,9 @@ inline constexpr std::string_view usage_text =
     "  cancel ID [ID...]                    cancel jobs\n"
     "  cancel --all                         cancel every pending and running "
     "job\n"
+    "  clear                                delete the failed, cancelled and "
+    "lost "
+    "jobs\n"
     "  down                                 stop the workers once idle\n"
     "  --version\n";
 

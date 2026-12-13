@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -206,6 +207,26 @@ TEST_F(Queue, AllocateIdContinuesAfterLargestAndIgnoresOtherNames) {
     touch(paths_.ids() / name);
   }
   EXPECT_EQ(allocate_id(paths_), 13);
+}
+
+// ids/ keeps only the newest 1000 ID files, and IDs keep counting up.
+TEST_F(Queue, AllocateIdDeletesOldIdFiles) {
+  init_dirs(paths_);
+  for (int id = 1; id <= 1500; ++id) touch(paths_.ids() / std::to_string(id));
+  EXPECT_EQ(latest_id(paths_), 1500);
+  EXPECT_EQ(allocate_id(paths_), 1501);
+  EXPECT_FALSE(fs::exists(paths_.ids() / "501"));
+  EXPECT_TRUE(fs::exists(paths_.ids() / "502"));
+  EXPECT_EQ(std::distance(fs::directory_iterator(paths_.ids()),
+                          fs::directory_iterator()),
+            1000);
+  EXPECT_EQ(allocate_id(paths_), 1502);
+  EXPECT_EQ(latest_id(paths_), 1502);
+}
+
+TEST_F(Queue, LatestIdOfAnEmptyQueueIsZero) {
+  init_dirs(paths_);
+  EXPECT_EQ(latest_id(paths_), 0);
 }
 
 TEST_F(Queue, AllocateIdThrowsWithoutIdsFolder) {

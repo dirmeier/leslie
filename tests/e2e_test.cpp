@@ -32,6 +32,16 @@ protected:
     if (!wait_until(done, 20)) return std::nullopt;
     return parse_job(read_all(paths_.done_file(id)));
   }
+
+  // Waits until job `id` succeeded: it has a log, and its file is in no folder.
+  bool succeeded(int64_t id) {
+    const auto gone = [&] {
+      return path_exists(paths_.log_file(id)) &&
+             !path_exists(paths_.pending_file(id)) &&
+             !find_running(paths_, id) && !path_exists(paths_.done_file(id));
+    };
+    return wait_until(gone, 20);
+  }
 };
 
 TEST_F(E2e, AWrongCommandLineExitsWithTwoAndCreatesNoQueue) {
@@ -52,10 +62,7 @@ TEST_F(E2e, SubmitRunsAJobAndLogsShowsItsOutput) {
   const BinaryOutput sub = leslie({"submit", "--", "sh", "-c", "echo hello"});
   ASSERT_EQ(sub.code, 0) << sub.err;
   EXPECT_EQ(sub.out, "1\n");
-  const auto job = done_job(1);
-  ASSERT_TRUE(job && job->result);
-  EXPECT_EQ(job->result->kind, Result::Kind::exited);
-  EXPECT_EQ(job->result->exit_code, 0);
+  ASSERT_TRUE(succeeded(1));
   const std::string log = leslie({"logs", "1"}).out;
   EXPECT_NE(log.find("hello\n"), std::string::npos) << log;
 }
@@ -95,21 +102,25 @@ TEST_F(E2e, AfterStartsAChildOnlyWhenItsParentIsDone) {
   ASSERT_NO_FATAL_FAILURE(up());
   ASSERT_EQ(leslie({"submit", "--", "sleep", "1"}).out, "1\n");
   ASSERT_EQ(leslie({"submit", "--after", "1", "--", "true"}).out, "2\n");
-  const auto parent = done_job(1);
-  const auto child = done_job(2);
-  ASSERT_TRUE(parent && parent->result && child && child->record);
-  EXPECT_LE(parent->result->finished_at, child->record->started_at);
+  ASSERT_TRUE(succeeded(1));
+  ASSERT_TRUE(succeeded(2));
+  // Job 1 left no file, but it was handed out, so it is a valid parent.
+  ASSERT_EQ(leslie({"submit", "--after", "1", "--", "true"}).out, "3\n");
+  ASSERT_TRUE(succeeded(3));
 
-  // A failed parent leaves its child blocked until `cancel`.
-  ASSERT_EQ(leslie({"submit", "--", "false"}).out, "3\n");
-  ASSERT_EQ(leslie({"submit", "--after", "3", "--", "true"}).out, "4\n");
-  ASSERT_TRUE(done_job(3));
+  // A failed parent leaves its children blocked until `clear`, which cancels
+  // them and deletes all of them.
+  ASSERT_EQ(leslie({"submit", "--", "false"}).out, "4\n");
+  ASSERT_EQ(leslie({"submit", "--after", "4", "--", "true"}).out, "5\n");
+  ASSERT_EQ(leslie({"submit", "--after", "5", "--", "true"}).out, "6\n");
+  ASSERT_TRUE(done_job(4));
   const std::string ls = leslie({"ls"}).out;
-  EXPECT_NE(ls.find("\n4   blocked"), std::string::npos) << ls;
-  EXPECT_EQ(leslie({"cancel", "4"}).code, 0);
-  const auto cancelled = done_job(4);
-  ASSERT_TRUE(cancelled && cancelled->result);
-  EXPECT_EQ(cancelled->result->kind, Result::Kind::cancelled);
+  EXPECT_NE(ls.find("\n5   blocked"), std::string::npos) << ls;
+  const BinaryOutput clear = leslie({"clear"});
+  EXPECT_EQ(clear.code, 0) << clear.err;
+  EXPECT_EQ(clear.out, "jobs deleted: 3, blocked jobs cancelled: 2\n");
+  EXPECT_EQ(leslie({"ls"}).out,
+            "ID  STATE    GPUS  CPUS  NODE  AGE   COMMAND\n");
 
   const BinaryOutput unknown = leslie({"submit", "--after", "99", "--", "x"});
   EXPECT_EQ(unknown.code, 1);

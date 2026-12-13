@@ -96,6 +96,16 @@ int cmd_cancel_ids(const Paths& paths, const std::vector<int64_t>& ids);
 // cancelled.
 int cmd_cancel_all(const Paths& paths);
 
+// `leslie clear`: deletes the jobs of `done/` (the failed, cancelled and lost
+// ones; jobs that succeeded leave no file). A waiting job whose parent is
+// there would start once the parent is gone, so it is cancelled first, and so
+// are its own children in turn. Logs stay.
+//
+// It prints how many jobs it deleted and how many waiting jobs it cancelled.
+//
+// Returns 0, or 1 if a job could not be cancelled or deleted.
+int cmd_clear(const Paths& paths);
+
 // `leslie down`: stops the workers after their jobs end.
 //
 // It creates the DRAIN file and waits until no node file is alive, saying what

@@ -50,11 +50,12 @@ To build from source:
 leslie up                                  # start the worker of this machine
 leslie submit --gpus 1 --cpus 8 -- python train.py --lr 0.1
 leslie submit --after 1 -- python evaluate.py   # start when job 1 is done
-leslie ls                                  # active jobs and the 20 last finished
+leslie ls                                  # waiting, running and failed jobs
 leslie ls --active                         # only unfinished jobs
 leslie logs 1 -f                           # follow the log of job 1
 leslie cancel 1 2                          # cancel jobs 1 and 2
 leslie cancel --all                        # cancel every waiting and running job
+leslie clear                               # delete the failed and cancelled jobs
 leslie down                                # stop the workers once idle
 ```
 
@@ -84,20 +85,25 @@ shared disk can capture it.
 known node could ever run, such as 8 GPUs when the largest node has 4, and it
 says what the largest node has. A queue with no node file yet accepts every job.
 
-`--after 4,5` makes the job wait until jobs 4 and 5 are `done`. Each ID must be
-a job that exists, else `submit` refuses the job. If a parent job fails, is
-cancelled or is lost, the job can never start: `ls` shows it as `blocked`, and
-it waits until you `cancel` it. `leslie` never cancels it by itself.
-A parent that is `LOST` because its node stopped answering may still come back
-and end `done`; then the job starts after all.
+`--after 4,5` makes the job wait until jobs 4 and 5 have succeeded (exit status
+0). Each ID must be one that `submit` has handed out, else `submit` refuses the
+job. If a parent job fails, is cancelled or is lost, the job can never start:
+`ls` shows it as `blocked`, and it waits until you `cancel` it or run `clear`.
+`leslie` never cancels it by itself. A parent that is `LOST` because its node
+stopped answering may still come back and succeed; then the job starts after
+all.
+
+A job that succeeds is deleted when it ends: only its log stays. A job that
+fails, is cancelled or is lost stays in `ls` until you run `clear`.
 
 ```shell
 leslie ls [-a | --active]
 ```
 
-`ls` shows the jobs that wait, run or are lost, and the 20 jobs that finished
-last. `-a` shows all of them. `--active` shows only the jobs that wait, run or
-are lost, and no job that finished. `-a` and `--active` exclude each other. The
+`ls` shows the jobs that wait, run or are lost, and the 20 failed or cancelled
+jobs that ended last. `-a` shows all of them. `--active` shows only the jobs
+that wait, run or are lost, and no job that ended. Jobs that succeeded are
+deleted, so `ls` never shows them. `-a` and `--active` exclude each other. The
 columns are `ID STATE GPUS CPUS NODE AGE COMMAND`.
 
 | State | Meaning |
@@ -105,7 +111,7 @@ columns are `ID STATE GPUS CPUS NODE AGE COMMAND`.
 | `pending` | The job waits for free GPUs and cores, or for its `--after` jobs |
 | `blocked` | The job waits for an `--after` job that failed, was cancelled or was lost |
 | `running` | A worker started the job |
-| `done` | The command exited with status 0 |
+| `done` | The command exited with status 0 (only in files from older versions; such a job is now deleted) |
 | `failed` | The command exited with another status |
 | `cancelled` | You ran `cancel` |
 | `LOST` | The worker or the node of the job is gone |
@@ -123,6 +129,16 @@ leslie logs ID [-f]
 `logs` prints the output and the error messages of the job. `-f` follows them.
 For a job that has not started, `-f` waits for it. It stops with an error for
 a `blocked` job, which never starts.
+
+```shell
+leslie clear
+```
+
+`clear` deletes the failed, cancelled and lost jobs (the files in `done/`). A
+`blocked` job would start once its failed parent is gone, so `clear` first
+cancels every blocked job, then the jobs that wait on those, and so on. It
+leaves waiting and running jobs and all logs alone. The last line counts the
+jobs deleted and the blocked jobs cancelled.
 
 ```shell
 leslie cancel ID [ID...]
@@ -208,10 +224,10 @@ two jobs.
 |---|---|
 | `pending/` | One file per waiting job: `<id>.job` |
 | `running/` | Claimed jobs: `<id>.<host>.job`, and `<id>.cancel` markers |
-| `done/` | Finished, failed and cancelled jobs |
+| `done/` | Failed, cancelled and lost jobs, until `clear` (a job that succeeds is deleted) |
 | `nodes/` | One file per worker: its GPUs and cores |
 | `logs/` | `<id>.log` of each job, and `worker-<host>.log` |
-| `ids/`, `tmp/` | Job IDs taken so far (never delete `ids/`: an ID would be used twice), and files being written before they move |
+| `ids/`, `tmp/` | The newest 1000 job IDs (never delete `ids/`: an ID would be used twice), and files being written before they move |
 | `hosts`, `DRAIN` | Optional host list for `up`; the marker that `down` creates |
 
 A job is claimed with an atomic `rename`, and an ID is taken with an exclusive
@@ -258,9 +274,11 @@ get a GPU that a real job uses. The test jobs only sleep, so this does no harm.
   not add a limit that it cannot enforce.
 - A node counts as down after 180 seconds without an update of its node file.
   Its running jobs show as `LOST` then.
-- `submit` and `ls` read the job files, so they get slow from about 10,000 jobs.
+- `ls` reads every waiting, running and failed job file, so it gets slow from
+  about 10,000 of them. `clear` removes the failed ones.
+- `logs/` keeps the log of every job. Delete old logs yourself.
 - There are no priorities and no repeat of a failed job. `--after` waits only
-  for jobs that end `done`.
+  for jobs that succeed.
 
 ## Development
 

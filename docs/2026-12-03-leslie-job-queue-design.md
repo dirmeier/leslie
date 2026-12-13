@@ -58,7 +58,8 @@ Root: `$LESLIE_HOME`, default `~/.leslie/`. It must be on the shared filesystem.
 ~/.leslie/
   pending/   one file per waiting job:   <id>.job
   running/   one file per claimed job:   <id>.<host>.job   (and <id>.cancel markers)
-  done/      finished, failed, cancelled jobs
+  done/      failed, cancelled, lost jobs, until `clear` (a job that exits 0 is deleted)
+  ids/       the newest 1000 job IDs, one empty file each
   nodes/     one file per worker:        <host>
   logs/      <id>.log (stdout and stderr together), worker-<host>.log
   tmp/       files being written, before they move into place
@@ -105,9 +106,9 @@ At start, the worker takes the host lock, then finds its resources:
 
 Then, every 2 seconds (my call):
 1. Rewrite the node file.
-2. Handle cancel markers (see Cancel). Delete markers whose job has finished.
-3. Collect finished jobs. When the leader process ends, remember its exit code. Keep the file in `running/`, and keep the job's GPUs and cores taken, until `kill(-pgid, 0)` says the process group is gone, because child processes may still run. (For a job from an earlier worker, use the ownership test from the startup rule instead of `kill`.) Then move the file to `done/` with the exit code. For a job that an earlier worker started, the exit code is unknown: move it to `done/` as `LOST`.
-4. If `DRAIN` does not exist: go through `pending/` in ID order. Skip a job whose `after` jobs are not all in `done/` with exit status 0. Claim every other job that fits the free resources, and start it. Skip jobs that do not fit. This is the "smaller jobs run ahead" rule.
+2. Handle cancel markers (see Cancel). Delete markers whose job has finished: it is in `done/`, or it is in no folder because it succeeded.
+3. Collect finished jobs. When the leader process ends, remember its exit code. Keep the file in `running/`, and keep the job's GPUs and cores taken, until `kill(-pgid, 0)` says the process group is gone, because child processes may still run. (For a job from an earlier worker, use the ownership test from the startup rule instead of `kill`.) Then, if the exit code is 0 and no cancel marker exists, delete the file and the marker: a job that succeeded leaves only its log. Else move the file to `done/` with the exit code. For a job that an earlier worker started, the exit code is unknown: move it to `done/` as `LOST`.
+4. If `DRAIN` does not exist: go through `pending/` in ID order. Skip a job whose `after` jobs have not all succeeded. A parent succeeded when it is in none of `pending/`, `running/` and `done/` (read in that order), or is in `done/` with exit status 0 (a file from an older version). Claim every other job that fits the free resources, and start it. Skip jobs that do not fit. This is the "smaller jobs run ahead" rule.
 5. If `DRAIN` exists and no job is running, remove the node file and exit.
 
 The worker reads `DRAIN` on every poll. So `up` can remove `DRAIN` while a worker still drains. That worker simply goes on.
@@ -124,7 +125,9 @@ Then the child changes to the working folder, redirects output to `logs/<id>.log
 
 `leslie submit --gpus N --cpus M -- <command...>`. Defaults: 0 GPUs, 1 CPU (my call). Submit refuses a job that no known node could ever run, for example 8 GPUs when the biggest node has 4. If no node file exists yet, it accepts. Submit refuses all jobs while `DRAIN` exists, and says "run `leslie up`". On a single machine, if no worker runs, submit starts a local one with the detach path above (my call).
 
-`--after ID,...` (issue #13) makes a job wait for other jobs. Submit refuses an ID that is in none of `pending/`, `running/` and `done/`, and checks the folders in that order, so a job that moves meanwhile is still found. A parent always has a lower ID than its child, so a cycle cannot happen. The job starts only when every parent ended `done`. When a parent fails, is cancelled or is lost, the job can never start, and it stays in `pending/`; `ls` shows it as `blocked` until the user cancels it. The worker does not cancel it, because Leslie never ends a job by itself, and because a lost job on a dead node often has no result that a worker could read. `cancel` of a parent does not cancel its children. A parent that is `LOST` because its node stopped answering may still come back and end `done`; then the job starts after all.
+The job ID is a new empty file `ids/<n>`, one above the largest, made with `link`, so two submits never get the same ID. Then submit deletes the ID files more than 1000 below `n`. It keeps the newer ones: a listing that is out of date (NFS cache) could otherwise hand out a deleted ID again.
+
+`--after ID,...` (issue #13) makes a job wait for other jobs. Submit refuses an ID above the latest ID in `ids/`, unless a file of that job exists (a listing can be out of date). A job that succeeded leaves no file, so the ID is the only proof that it existed. A parent always has a lower ID than its child, so a cycle cannot happen. The job starts only when every parent succeeded. When a parent fails, is cancelled or is lost, the job can never start, and it stays in `pending/`; `ls` shows it as `blocked` until the user cancels it or runs `clear`. The worker does not cancel it, because Leslie never ends a job by itself, and because a lost job on a dead node often has no result that a worker could read. `cancel` of a parent does not cancel its children. A parent that is `LOST` because its node stopped answering may still come back and succeed; then the job starts after all.
 
 ### Commands
 
@@ -132,7 +135,8 @@ Then the child changes to the working folder, redirects output to `logs/<id>.log
 |---|---|
 | `up [--hosts a,b]` | Remove `DRAIN`. For each host (default: this machine, or the `hosts` file), run over SSH: `LESLIE_HOME=<absolute path> <absolute path of the binary> worker`, with both paths shell-quoted for the remote shell. The worker detaches. `up` reports per host: started, already running, or failed. The answer comes from the SSH call, not from a node file name. |
 | `submit` | See above. Prints the job ID. |
-| `ls [-a \| --active]` | Show waiting (`pending` or `blocked`), running and lost jobs, and recent finished ones (`-a`: all finished ones; `--active`: no finished ones). |
+| `ls [-a \| --active]` | Show waiting (`pending` or `blocked`), running and lost jobs, and the recent failed and cancelled ones (`-a`: all of them; `--active`: none). Jobs that succeeded are deleted. |
+| `clear` | Cancel every waiting job whose parent is in `done/`, again until none is left (a cancelled child lands in `done/` and blocks its own children), then delete every file in `done/`. Logs stay. Without the cancels, a blocked job would start once its failed parent is gone. |
 | `logs ID [-f]` | Print the log, or follow it. |
 | `cancel ID [ID...]`, `cancel --all` | See below. |
 | `down` | Create `DRAIN`. Workers stop claiming. Running jobs finish. Workers exit. Waiting jobs stay in `pending/` for the next `up`. `down` waits and says what it waits for. It does not wait for a node whose file is older than 180 seconds. `DRAIN` stays until `up` removes it. |

@@ -86,23 +86,37 @@ std::expected<void, std::string> return_to_pending(const Paths& paths,
 // dropped. The job keeps its result after a failure, so a retry does not
 // compute it again, and `exit_code` is ignored once a result is set.
 //
-// The steps are in this order: write the job over
-// `running/<id>.<host>.job`, move it to `done/`, then remove the cancel marker.
-// A failure leaves the file in `running/`, so the call can run again.
+// A job that exited with status 0 is deleted: its running file is removed,
+// then its cancel marker. Its log stays. Any other job keeps its file: write
+// the job over `running/<id>.<host>.job`, move it to `done/`, then remove the
+// cancel marker. A failure leaves the file in `running/`, so the call can run
+// again.
 //
 // `job` is the job, with its result if it has one. `exit_code` is the exit
 // status of the job, if the worker saw it.
 //
-// Returns nothing on success, else `cannot write the result` or
-// `cannot move to done/`.
+// Returns nothing on success, else `cannot delete the job file`,
+// `cannot write the result` or `cannot move to done/`.
 std::expected<void, std::string> finish_job(const Paths& paths,
                                             std::string_view host, Job& job,
                                             std::optional<int> exit_code);
 
-// Tells whether every job in `job.after` is in `done/` and exited with status
-// 0, so `job` may start. A parent that failed, was cancelled or was lost keeps
-// `job` waiting for good: the user cancels it.
-[[nodiscard]] bool parents_done(const Paths& paths, const Job& job);
+// Tells whether every job in `job.after` succeeded, so `job` may start. A job
+// that succeeded leaves no file, so a parent succeeded when it is in none of
+// `pending/`, `running/` and `done/`, or is in `done/` with exit status 0 (a
+// file from before successful jobs were deleted). A parent that failed, was
+// cancelled or was lost keeps `job` waiting until `clear` cancels it.
+//
+// `active` is the sorted list of the IDs in `pending/` and `running/`, read
+// once for all jobs of a poll (see list_active_ids). Only `done/` is read here.
+[[nodiscard]] bool parents_done(const Paths& paths, const Job& job,
+                                const std::vector<int64_t>& active);
+
+// Lists the IDs in `pending/` and `running/`, for parents_done(). It reads
+// `pending/`, `running/`, then `pending/` again: the order a job moves, and
+// back, for a job that fails to start. Run it before parents_done() reads
+// `done/`. Returns the IDs, sorted, once or more each.
+[[nodiscard]] std::vector<int64_t> list_active_ids(const Paths& paths);
 
 // Finds a parent of `job` that is in `done/` but did not exit with status 0,
 // so `job` can never start.
@@ -110,8 +124,9 @@ std::expected<void, std::string> finish_job(const Paths& paths,
 [[nodiscard]] std::optional<int64_t> failed_parent(const Paths& paths,
                                                    const Job& job);
 
-// Removes the cancel marker of a job that is in `done/`: nobody reads it any
-// more. Any other marker is left alone. An error is ignored.
+// Removes the cancel marker of a job that has ended: it is in `done/`, or it
+// succeeded and is in no folder. Nobody reads the marker any more. Any other
+// marker is left alone. An error is ignored.
 // Returns true if it removed a marker.
 bool drop_marker_of_finished_job(const Paths& paths, int64_t id);
 
