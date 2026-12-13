@@ -342,6 +342,41 @@ int cmd_cancel_all(const Paths& paths) {
   return code;
 }
 
+int cmd_clear(const Paths& paths) {
+  int code = 0;
+  size_t cancelled = 0;
+  // A cancelled child lands in done/, so the next round finds its children.
+  for (bool more = true; more;) {
+    more = false;
+    for (const int64_t id : list_pending_ids(paths)) {
+      const std::optional<Job> job = read_pending_job(paths, id);
+      if (!job || !failed_parent(paths, *job)) continue;
+      const CancelOutcome outcome = cancel_job(paths, id);
+      if (outcome.kind != Kind::cancelled) {
+        code = std::max(code, report_cancel(id, outcome));
+        continue;
+      }
+      ++cancelled;
+      more = true;
+    }
+  }
+  // shortcut: a parent that fails between the rounds and this deletion frees
+  // its children to start; run `clear` when no job of a chain runs.
+  size_t deleted = 0;
+  for (const int64_t id : list_job_ids(paths.done())) {
+    std::error_code ec;
+    if (fs::remove(paths.done_file(id), ec)) {
+      ++deleted;
+    } else if (ec) {
+      print_error("cannot delete {}: {}", paths.done_file(id).string(),
+                  ec.message());
+      code = 1;
+    }
+  }
+  say("jobs deleted: {}, blocked jobs cancelled: {}", deleted, cancelled);
+  return code;
+}
+
 int cmd_down(const Paths& paths) {
   if (!path_exists(paths.home)) {
     print_error("no queue at {}", paths.home.string());

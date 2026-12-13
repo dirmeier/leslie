@@ -144,6 +144,16 @@ TEST_F(Submit, SubmitAfterNeedsParentsThatExist) {
   EXPECT_EQ(submit(child).error(), "--after: no job 99");
 }
 
+// A parent that succeeded left no file, but its ID was handed out.
+TEST_F(Submit, SubmitAfterAcceptsAParentThatLeftNoFile) {
+  ASSERT_EQ(allocate_id(paths_), 1);
+  SubmitRequest child = request();
+  child.after = {1};
+  EXPECT_TRUE(submit(child));
+  child.after = {9};
+  EXPECT_EQ(submit(child).error(), "--after: no job 9");
+}
+
 TEST_F(Submit, SubmitRefusesDuringDrain) {
   ASSERT_TRUE(create_exclusive(paths_.tmp(), paths_.drain(), ""));
   const auto id = submit(request());

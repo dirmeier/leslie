@@ -131,12 +131,16 @@ std::vector<int64_t> list_cancel_ids(const Paths& paths);
 //
 // It creates `ids/<n>`, where `n` is the largest existing number plus 1 (the
 // first is 1). It is safe across processes and hosts: a lost race is retried.
+// Then it deletes the ID files more than 1000 below `n`, so `ids/` stays small.
 //
 // Returns the new ID.
 //
 // Throws std::runtime_error if `ids/` cannot be written or after too many lost
 // races.
 [[nodiscard]] int64_t allocate_id(const Paths& paths);
+
+// Gives the largest job ID handed out so far, or 0 if there is none.
+[[nodiscard]] int64_t latest_id(const Paths& paths);
 
 // Reads a job ID from the digits of a file name.
 //

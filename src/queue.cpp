@@ -33,6 +33,9 @@ std::vector<int64_t> list_ids(const fs::path& dir, std::string_view suffix) {
   return ids;
 }
 
+// The number of the newest ID files that allocate_id() keeps.
+constexpr int64_t kept_ids = 1000;
+
 }  // namespace
 
 Paths paths_from_env() {
@@ -109,21 +112,31 @@ std::vector<int64_t> list_cancel_ids(const Paths& paths) {
   return list_ids(paths.running(), ".cancel");
 }
 
+int64_t latest_id(const Paths& paths) {
+  const std::vector<int64_t> ids = list_ids(paths.ids(), "");
+  return ids.empty() ? 0 : ids.back();
+}
+
 int64_t allocate_id(const Paths& paths) {
-  // shortcut: this lists all of ids/ for every submit, so it slows down from
-  // about 10,000 jobs on. Then keep the largest ID in one file instead.
   constexpr int max_tries = 1000;
   // The listing can be out of date (NFS cache) or empty (ids/ unreadable), so
   // also step past every ID that already collided.
   int64_t collided = 0;
   for (int attempt = 0; attempt < max_tries; ++attempt) {
-    int64_t largest = collided;
-    for (const std::string& name : list_names(paths.ids())) {
-      if (const auto id = parse_file_id(name)) largest = std::max(largest, *id);
-    }
+    const std::vector<int64_t> ids = list_ids(paths.ids(), "");
+    const int64_t largest = std::max(collided, ids.empty() ? 0 : ids.back());
     const int64_t next = largest + 1;
     const fs::path target = paths.ids() / std::to_string(next);
-    if (create_exclusive(paths.tmp(), target, "")) return next;
+    if (create_exclusive(paths.tmp(), target, "")) {
+      // Old ID files go, but the last `kept_ids` stay: a listing that is out of
+      // date by fewer IDs than that cannot hand out a deleted ID again.
+      std::error_code ec;
+      for (const int64_t old : ids) {
+        if (old > next - kept_ids) break;
+        fs::remove(paths.ids() / std::to_string(old), ec);
+      }
+      return next;
+    }
     // False means either another process took `next` (try the one after it) or
     // ids/ or tmp/ is missing or not writable (retrying cannot help).
     std::error_code ec;

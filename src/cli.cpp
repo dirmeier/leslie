@@ -197,6 +197,7 @@ constexpr std::array commands{
     Entry{"ls", parse_ls},
     Entry{"logs", parse_logs},
     Entry{"cancel", parse_cancel},
+    Entry{"clear", parse_no_arguments<command::Clear>},
     Entry{"down", parse_no_arguments<command::Down>},
     Entry{"worker", parse_no_arguments<command::RunWorker>},
     Entry{"--version", parse_no_arguments<command::ShowVersion>},
