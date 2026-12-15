@@ -22,9 +22,9 @@ The name is `leslie`, after the computer scientist Leslie Lamport.
 - Smaller jobs may run ahead of a bigger job that waits.
 - The code stays small enough to read in one sitting.
 
-## Non-goals for v0.2.0
+## Non-goals for v0.3.0
 
-Jobs over several nodes, memory, priorities, dependencies (added after v0.2.0, see Submit), job arrays, time limits, GPU sharing, a force stop, several users, NUMA-aware core choice. The open GitHub issues track what we may add later.
+Jobs over several nodes, memory, priorities, job arrays, time limits, GPU sharing, a force stop, several users, NUMA-aware core choice. The open GitHub issues track what we may add later.
 
 ## Anti-goals
 
@@ -168,7 +168,7 @@ A running job is `LOST` when its node file is older than 180 seconds, when the n
 
 GPUs go to one job at a time. A job gets whole GPUs and whole logical cores. Leslie does not look at memory.
 
-The kernel enforces the core limit through CPU affinity. Threads and child processes inherit it. A job that starts 64 threads on 8 cores gets the CPU time of 8 cores. It runs slower because its threads compete, but it cannot touch a neighbor's cores. A program could reset its own affinity, but ordinary programs do not. Leslie cannot limit memory bandwidth, disk or network. Two logical cores may be hyperthreads of one physical core. v0.2.0 ignores this.
+The kernel enforces the core limit through CPU affinity. Threads and child processes inherit it. A job that starts 64 threads on 8 cores gets the CPU time of 8 cores. It runs slower because its threads compete, but it cannot touch a neighbor's cores. A program could reset its own affinity, but ordinary programs do not. Leslie cannot limit memory bandwidth, disk or network. Two logical cores may be hyperthreads of one physical core. v0.3.0 ignores this.
 
 ## Repo layout
 
